@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ghost Music Studio</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/abcjs/6.4.4/abcjs-basic-min.js" defer></script>
+</head>
+<body>
+<header id="top">
+  <div class="brand"><span class="keys">keys</span> Ghost <b>Music</b> Studio</div>
+  <nav id="tabs" aria-label="Views">
+    <button data-tab="songs" class="on" type="button">Songs</button>
+    <button data-tab="images" type="button">Images</button>
+    <button data-tab="magenta" type="button">Magenta</button>
+    <button data-tab="live" type="button">Live</button>
+  </nav>
+  <div id="songTitle"></div>
+  <nav>
+    <a class="ace-link" href="https://acemusic.ai" target="_blank" rel="noopener"><span class="made">Made with </span><b>ACE Music</b></a>
+    <button id="creditsBtn" type="button">Credits</button>
+    <button id="newBtn" type="button">New song</button>
+  </nav>
+</header>
+
+<div id="viewSongs" class="view">
+<main>
+  <section id="treePane" aria-label="The song's multiverse: every take, past to the left, choices to the right">
+    <div id="world"><svg id="edges" aria-hidden="true"></svg><div id="nodes"></div></div>
+    <div id="landing">
+      <h1>Ghost <em>Music</em> Studio</h1>
+      <p>Tell the Ghost what your song is about. It helps you choose a style, instruments and lyrics, makes a few takes with
+        ACE Music, and you walk the song as a tree of choices: pick a take, branch, go back, compare.</p>
+      <form id="ideaForm" autocomplete="off">
+        <input id="idea" placeholder="a song about paper boats racing to the sea…" aria-label="Your song idea" enterkeyhint="go">
+        <button class="primary" type="submit">Start</button>
+      </form>
+      <div id="recent"></div>
+    </div>
+  </section>
+
+  <aside id="dock" aria-label="The Ghost">
+    <div id="booHost"><span id="booState"></span></div>
+    <div id="lines" aria-live="polite"></div>
+    <div id="thinking"></div>
+    <div id="tools2">
+      <button data-panel="style" type="button">Style</button>
+      <button data-panel="instruments" type="button">Instruments</button>
+      <button data-panel="lyrics" type="button">Lyrics</button>
+      <button id="uploadBtn" type="button">Upload audio / MIDI</button>
+      <button id="liveBtn" type="button" title="Play live with Magenta RealTime: keys or a MIDI keyboard steer the music as it plays">Live</button>
+      <button id="jamBtn" type="button" title="Magenta RealTime: a jam steered by a style (offline on this machine)">Magenta jam</button>
+      <button id="voiceBtn" type="button" title="The Ghost speaks its lines">Voice off</button>
+      <input id="memo" type="file" accept="audio/*" capture hidden>
+      <input id="file" type="file" accept=".mp3,.wav,.flac,.m4a,.aac,.ogg,.opus,.mp4,.mov,.webm,.mkv,.mid,.midi" hidden>
+    </div>
+    <div id="sayRow">
+      <button id="mic" type="button" title="Hold to talk to the Ghost">🎙 Talk</button>
+      <input id="say" placeholder="Talk to the Ghost…" aria-label="Type to the Ghost" enterkeyhint="send" autocomplete="off">
+      <button id="sendBtn" type="button">Send</button>
+    </div>
+  </aside>
+</main>
+
+<footer id="player">
+  <button id="playBtn" type="button" disabled>▶</button>
+  <div class="now" id="now">Nothing playing</div>
+  <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position">
+  <span id="time">0:00</span>
+  <div id="ab"><span class="note">A/B</span><button id="abA" class="which on" type="button">A</button><button id="abB" class="which" type="button">B</button><button id="abClose" type="button">✕</button></div>
+  <button id="download" type="button" hidden title="Cover art + the song as an MP4 under 5 MB (Photos-compatible)">⬇ Save video</button>
+</footer>
+</div>
+
+<section id="viewImages" class="view tabview" hidden>
+  <div class="tabhead"><h2>Ming-Image</h2><span class="note">Pictures with Ming-Image-0.2-Design (inclusionAI), with or without a song</span></div>
+  <form id="imgForm" class="card" autocomplete="off">
+    <label>Describe the picture (text in quotes is drawn as written)</label>
+    <textarea id="imgPrompt" rows="3" style="width:100%" placeholder="A poster for a jazz night called 'Blue Hour', a saxophone silhouette against a deep blue sky, art deco lettering"></textarea>
+    <div class="row3"><div><label>Shape</label><select id="imgAspect"></select></div>
+      <div><label>How many</label><select id="imgN"><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
+      <div style="align-self:end"><button class="primary" type="submit">Draw</button></div></div>
+    <div class="note" id="imgState"></div>
+  </form>
+  <div id="gallery" class="gallery"></div>
+</section>
+
+<section id="viewMagenta" class="view tabview" hidden>
+  <div class="tabhead"><h2>Magenta</h2><span class="note">Magenta RealTime 2 by Google DeepMind (CC-BY-4.0): jams without a song</span></div>
+  <form id="jamForm" class="card" autocomplete="off">
+    <label>Style</label><input id="jamPrompt" style="width:100%" value="warm flute over soft hand percussion">
+    <div class="row3"><div><label>Length</label><select id="jamSecs"><option value="15">15 s</option><option value="30" selected>30 s</option><option value="60">60 s</option><option value="120">2 min</option></select></div>
+      <div><label>Drums</label><select id="jamDrums"><option value="free">let it choose</option><option value="on">drums</option><option value="off">no drums</option></select></div>
+      <div style="align-self:end"><button class="primary" type="submit">Jam</button></div></div>
+    <div class="note" id="jamState"></div>
+  </form>
+  <div id="jamList"></div>
+</section>
+
+<section id="viewLive" class="view tabview" hidden>
+  <div class="tabhead"><h2>Live</h2><span class="note" id="liveState">off</span></div>
+  <div class="card">
+    <p class="note">Magenta RealTime 2 makes music as it plays, in 200 ms steps, steered by the notes you hold, a style and the drums switch. It answers in under a second. It does not listen to a microphone (the audio-to-audio model is too slow on this GPU).</p>
+    <div id="midiBox" class="warn"></div>
+    <div class="grid2">
+      <div><label>Style</label><input id="liveStyle" value="warm electric piano and soft drums"></div>
+      <div style="display:flex;gap:6px;align-items:flex-end"><button id="liveStyleSet" type="button">Set style</button><button id="liveStyleTake" type="button" title="Steer by the sound of Boo's current take">Like the song's take</button></div>
+      <div><label>Temperature <span id="tVal">1.1</span></label><input id="liveTemp" type="range" min="0.5" max="2" step="0.1" value="1.1" style="width:100%"></div>
+      <div><label>Follow my notes <span id="nVal">1.0</span></label><input id="liveNotes" type="range" min="0" max="4" step="0.1" value="1.0" style="width:100%"></div>
+      <div><label>Follow the style <span id="sVal">3.0</span></label><input id="liveCfg" type="range" min="0" max="6" step="0.1" value="3.0" style="width:100%"></div>
+      <div><label><input type="checkbox" id="liveDrums" checked> drums</label><span class="note" id="midiState"></span></div>
+    </div>
+    <div class="octave"><button id="octDown" type="button">◀ octave</button><span class="note" id="octLabel">C3–C5</span><button id="octUp" type="button">octave ▶</button></div>
+    <div id="piano"></div>
+    <div class="acts" style="margin-top:10px"><button id="liveStart" class="primary" type="button">Start</button><button id="liveStop" type="button">Stop</button><button id="liveRec" type="button">● Record</button><button id="liveSave" type="button">Save recording</button><span class="note" id="liveSaveTo"></span></div>
+  </div>
+</section>
+
+<div id="drop">Drop audio, video or MIDI for the Ghost</div>
+
+<dialog id="stylePanel"><div class="head"><h3>Style</h3><button data-close type="button">✕</button></div>
+  <div class="body">
+    <p class="note">Controls marked <span class="hard">hard</span> are written into ACE Music's plan as values; <span class="hint">hint</span> controls are said in its description, which it usually follows but does not guarantee.</p>
+    <div class="grid2">
+      <div><label>Genre <span class="hint">hint</span></label><select id="sGenre"></select></div>
+      <div><label>Style or fusion <span class="hint">hint</span></label><input id="sSub" list="subList" placeholder="e.g. dream pop"><datalist id="subList"></datalist></div>
+      <div><label>Mood <span class="hint">hint</span></label><input id="sMood" list="moodList"><datalist id="moodList"></datalist></div>
+      <div><label>Groove / feel <span class="hint">hint</span></label><input id="sGroove" list="grooveList"><datalist id="grooveList"></datalist></div>
+      <div><label>Energy <span class="hint">hint</span></label><select id="sEnergy"></select></div>
+      <div><label>Vocal <span class="hint">hint</span></label><select id="sVocal"></select></div>
+      <div><label>Language <span class="hint">hint</span></label><select id="sLang"></select></div>
+      <div><label>Production <span class="hint">hint</span></label><input id="sProd" placeholder="e.g. warm tape, wide reverb"></div>
+      <div><label>Tempo (BPM) <span class="hard">hard</span></label><input id="sBpm" type="number" min="40" max="220" placeholder="free"></div>
+      <div><label>Key <span class="hard">hard</span></label><select id="sKey"></select></div>
+      <div><label>Time signature <span class="hard">hard</span></label><select id="sTs"><option value="">free</option><option value="4">4/4</option><option value="3">3/4</option><option value="6">6/8</option></select></div>
+      <div><label>Length (seconds) <span class="hard">hard</span></label><input id="sDur" type="number" min="20" max="600" placeholder="free"></div>
+      <div><label>Structure <span class="hint">hint (via lyrics tags)</span></label><select id="sStruct"></select></div>
+    </div>
+    <label>Anything else to say about the sound <span class="hint">hint</span></label><input id="sFree" placeholder="e.g. a whistled hook, rain in the background">
+  </div>
+  <div class="foot"><button data-close type="button">Cancel</button><button id="styleUse" class="primary" type="button">Use this style</button><button id="styleBranch" type="button" title="Same song, this style: a new take from the Ghost's current take">Branch: same song, this style</button></div>
+</dialog>
+
+<dialog id="instrumentsPanel"><div class="head"><h3>Instruments <span class="hint">hint</span></h3><button data-close type="button">✕</button></div>
+  <div class="body">
+    <p class="note">ACE Music has no stems or per-instrument controls: instruments are named in its description, so they steer the arrangement rather than lock it. "Exclude" says "no …" plainly.</p>
+    <label>Start from an ensemble</label><div class="chips" id="ensembles"></div>
+    <div id="groups"></div>
+    <label><input type="checkbox" id="onlyThese"> only these instruments</label>
+  </div>
+  <div class="foot"><button data-close type="button">Cancel</button><button id="instUse" class="primary" type="button">Use these instruments</button><button id="instBranch" type="button">Branch: same song, these instruments</button></div>
+</dialog>
+
+<dialog id="lyricsPanel"><div class="head"><h3>Lyrics</h3><button data-close type="button">✕</button></div>
+  <div class="body">
+    <p class="note">One sung phrase a line, sections tagged like <code>[Verse 1]</code>, <code>[Chorus - Full Band]</code>, <code>[Bridge]</code>, <code>[Guitar Solo]</code>. Repeat the chorus words each time it comes back. Background vocals in (parentheses). Original words only.</p>
+    <textarea id="lyricsText" rows="18" style="width:100%" placeholder="[Verse 1]&#10;…&#10;&#10;[Chorus]&#10;…"></textarea>
+    <div class="note" id="lyricsCount"></div>
+  </div>
+  <div class="foot"><button data-close type="button">Cancel</button><button id="lyricsInstr" type="button">Instrumental instead</button><button id="lyricsSubmit" class="primary" type="button">Use these lyrics</button><button id="lyricsBranch" type="button">Branch with these lyrics</button></div>
+</dialog>
+
+<dialog id="takePanel"><div class="head"><h3 id="takeTitle">Take</h3><button data-close type="button">✕</button></div>
+  <div class="body" id="takeBody"></div>
+  <div class="foot" id="takeFoot"></div>
+</dialog>
+
+
+
+<dialog id="imgPanel"><div class="head"><h3>Image</h3><button data-close type="button">✕</button></div>
+  <div class="body" id="imgPanelBody"></div><div class="foot" id="imgPanelFoot"></div>
+</dialog>
+
+<dialog id="creditsPanel"><div class="head"><h3>Credits</h3><button data-close type="button">✕</button></div>
+  <div class="body" id="credits"></div>
+</dialog>
+
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>

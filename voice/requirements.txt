@@ -1,0 +1,15 @@
+# Ghost Music Studio's voice engines in their own environment (uv venv .venv-voice; uv pip install -r voice/requirements.txt):
+# Kokoro-82M (hexgrad, Apache-2.0) for the Ghost's voice, faster-whisper (SYSTRAN, MIT) + Whisper small (OpenAI, MIT) for the
+# person's words. Versions as in Ghost Machine Studio's requirements-kokoro-spark.txt.
+torch==2.14.0
+kokoro==0.9.4
+misaki[en]==0.9.4
+spacy==3.8.16
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+preshed==3.0.10
+cymem==2.0.11
+murmurhash==1.0.13
+faster-whisper>=1.1
+fastapi>=0.115
+uvicorn>=0.30
+numpy>=1.26

@@ -1,0 +1,8 @@
+data/
+.venv/
+.venv-voice/
+__pycache__/
+*.pyc
+uv.lock
+local.env
+.venv-*/

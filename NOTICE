@@ -1,0 +1,9 @@
+Ghost Music Studio
+Copyright (c) 2026 drowzeys. MIT License (see LICENSE) for this repository's own code.
+
+ACE Music v1 Flash is licensed under the ACE Music v1 Flash Community License Agreement, Copyright © 2026 TimeDomain, Inc. All Rights Reserved.
+ACE Music: https://acemusic.ai
+This repository does not contain or redistribute ACE Music's weights or code; the app talks to a locally installed
+acemusic service (github.com/ACE-Music/ACE-Music-V1-Flash, Apache-2.0 code).
+
+Parts of this repository are ported from Ghost Machine Studio (MIT, keys / drowzeys); see CREDITS.md for each file.
