@@ -8,7 +8,8 @@ from pathlib import Path
 from playwright.async_api import async_playwright
 
 async def main(base, pid, nid):
-    exe = sorted(glob.glob(str(Path.home() / ".cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell")))[-1]
+    from browser_exe import chromium
+    exe = chromium()
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=exe)
         ctx = await b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True,

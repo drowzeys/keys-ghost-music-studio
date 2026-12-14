@@ -35,11 +35,21 @@ MODELS = {
 }
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from gms import machine  # noqa: E402  (stdlib only: /proc/meminfo on Linux, vm_stat on macOS)
+
+
 def mem_available_gib() -> float:
-    for line in open("/proc/meminfo"):
-        if line.startswith("MemAvailable:"):
-            return int(line.split()[1]) / 1048576
-    return 0.0
+    return machine.available_gib()
+
+
+def gpu_device() -> str:
+    """CUDA on Linux, Metal (MPS) on a Mac with Apple silicon; GMS_DEVICE overrides."""
+    import torch
+    return os.environ.get("GMS_DEVICE") or ("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
+
+
+DEV = None
 
 
 class Floor(threading.Thread):
@@ -72,13 +82,13 @@ class Model:
         dt = torch.bfloat16  # straight onto the GPU (device_map): a CPU copy first doubled the memory and failed at 20 GB free
         if name == "acestep-captioner":
             from transformers import Qwen2_5OmniForConditionalGeneration, Qwen2_5OmniProcessor
-            self.model = Qwen2_5OmniForConditionalGeneration.from_pretrained(path, dtype=dt, enable_audio_output=False, device_map="cuda").eval()
+            self.model = Qwen2_5OmniForConditionalGeneration.from_pretrained(path, dtype=dt, enable_audio_output=False, device_map=DEV).eval()
             if hasattr(self.model, "disable_talker"):
                 self.model.disable_talker()
             self.proc = Qwen2_5OmniProcessor.from_pretrained(path)
         elif name == "music-flamingo":
             from transformers import AudioFlamingo3ForConditionalGeneration, AutoProcessor
-            self.model = AudioFlamingo3ForConditionalGeneration.from_pretrained(path, dtype=dt, device_map="cuda").eval()
+            self.model = AudioFlamingo3ForConditionalGeneration.from_pretrained(path, dtype=dt, device_map=DEV).eval()
             self.proc = AutoProcessor.from_pretrained(path)
         elif name == "moss-music":
             from transformers import AutoModel, AutoProcessor
@@ -96,7 +106,7 @@ class Model:
             cfg = AutoConfig.from_pretrained(path, trust_remote_code=True)
             if isinstance(cfg.audio_config, dict):  # written for transformers 4.57: under 5.x the encoder's config stays a dict
                 cfg.audio_config = PretrainedConfig(**cfg.audio_config)
-            self.model = cls.from_pretrained(path, config=cfg, dtype=dt, trust_remote_code=True, device_map="cuda").eval()
+            self.model = cls.from_pretrained(path, config=cfg, dtype=dt, trust_remote_code=True, device_map=DEV).eval()
             self.proc = AutoProcessor.from_pretrained(path, trust_remote_code=True)
         else:
             raise SystemExit(f"unknown model {name}")
@@ -109,7 +119,7 @@ class Model:
                     {"role": "user", "content": [{"type": "audio", "audio": "x"}, {"type": "text", "text": prompt}]}]
             text = self.proc.apply_chat_template(conv, add_generation_prompt=True, tokenize=False)
             inputs = self.proc(text=text, audio=[wav], sampling_rate=SR, return_tensors="pt", padding=True)
-            inputs = {k: (v.to("cuda", dtype=torch.bfloat16) if v.is_floating_point() else v.to("cuda")) for k, v in inputs.items()}
+            inputs = {k: (v.to(DEV, dtype=torch.bfloat16) if v.is_floating_point() else v.to(DEV)) for k, v in inputs.items()}
             with torch.inference_mode():
                 # the thinker is the text half of Omni; with the talker left out, the wrapper's generate() still reaches for it
                 out = self.model.thinker.generate(**inputs, max_new_tokens=max_new, do_sample=False)
@@ -118,15 +128,15 @@ class Model:
         if self.name == "music-flamingo":
             conv = [{"role": "user", "content": [{"type": "text", "text": prompt}, {"type": "audio", "audio": wav}]}]
             batch = self.proc.apply_chat_template(conv, tokenize=True, add_generation_prompt=True, return_dict=True, sampling_rate=SR)
-            batch = {k: (v.to("cuda", dtype=torch.bfloat16) if v.is_floating_point() else v.to("cuda")) for k, v in batch.items()}
+            batch = {k: (v.to(DEV, dtype=torch.bfloat16) if v.is_floating_point() else v.to(DEV)) for k, v in batch.items()}
             with torch.inference_mode():
                 out = self.model.generate(**batch, max_new_tokens=max_new, do_sample=False)
             return self.proc.batch_decode(out[:, batch["input_ids"].shape[1]:], skip_special_tokens=True)[0].strip()
         # moss-music
         inputs = dict(self.proc(text=prompt, audios=[wav], return_tensors="pt"))
         inputs["audio_input_mask"] = inputs["input_ids"] == self.proc.audio_token_id  # the processor leaves this to its own app
-        inputs = {k: (v.to("cuda", dtype=torch.bfloat16) if hasattr(v, "is_floating_point") and v.is_floating_point() else
-                      (v.to("cuda") if hasattr(v, "to") else v)) for k, v in inputs.items()}
+        inputs = {k: (v.to(DEV, dtype=torch.bfloat16) if hasattr(v, "is_floating_point") and v.is_floating_point() else
+                      (v.to(DEV) if hasattr(v, "to") else v)) for k, v in inputs.items()}
         # a plain greedy loop: its prepare_inputs_for_generation (written for transformers 4.57) feeds the audio again on
         # every step under 5.x; here the audio goes in once and the rest runs from the KV cache
         from transformers import DynamicCache
@@ -141,11 +151,13 @@ class Model:
                 if nxt in eos:
                     break
                 got.append(nxt)
-                out = self.model(input_ids=torch.tensor([[nxt]], device="cuda"), past_key_values=out.past_key_values, use_cache=True)
+                out = self.model(input_ids=torch.tensor([[nxt]], device=DEV), past_key_values=out.past_key_values, use_cache=True)
         return self.proc.tokenizer.decode(got, skip_special_tokens=True).strip()
 
 
 def main():
+    global DEV
+    DEV = gpu_device()
     name, out_path, files = sys.argv[1], Path(sys.argv[2]), sys.argv[3:]
     floor = Floor(); floor.start()
     before = mem_available_gib()
@@ -166,7 +178,8 @@ def main():
         results.append({"file": f, "seconds": round(time.time() - t1, 2), "audio_s": round(len(wav) / SR, 1), "text": text, "error": err})
         print(json.dumps(results[-1])[:400], flush=True)
     floor.on = False
-    report = {"model": name, "load_s": round(load_s, 1), "gpu_peak_gib": round(torch.cuda.max_memory_allocated() / 2**30, 2),
+    report = {"model": name, "load_s": round(load_s, 1), "gpu_peak_gib": round((torch.cuda.max_memory_allocated() if DEV == "cuda" else
+                                                                  torch.mps.driver_allocated_memory() if DEV == "mps" else 0) / 2**30, 2),
               "memavailable_before_gib": round(before, 1), "memavailable_low_gib": round(floor.low, 1),
               "memavailable_drop_gib": round(before - floor.low, 1), "results": results}
     out_path.write_text(json.dumps(report, indent=1))

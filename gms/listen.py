@@ -20,6 +20,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from . import machine
 from .covers import mem_available_gib
 from .tree import TreeError
 
@@ -33,7 +34,7 @@ FOLDERS = {"acestep-captioner": "acestep-captioner", "moss-music": "MOSS-Music-8
 # 25.5 GiB while it runs (weights read from disk included); ~10.6 s for 45 s of music once loaded
 GPU_GIB = float(os.environ.get("GMS_LISTEN_GPU_GIB", 19))
 NEED_GIB = float(os.environ.get("GMS_LISTEN_NEED_GIB", 27))
-GUARD_GIB = float(os.environ.get("GMS_GUARD_GIB", 20))
+GUARD_GIB = machine.guard_floor_gib()
 
 SYSTEM = ("You turn a music captioner's description of a recording into the brief for ACE Music, a song model. Use only "
           "what the description says; leave a field empty when it does not say. Never name real artists or songs. "
@@ -54,10 +55,7 @@ TAG = re.compile(r"^\[([^\]\-]+?)(\s*-\s*[^\]]*)?\]\s*$")
 
 
 def meminfo_available() -> float:
-    for line in open("/proc/meminfo"):
-        if line.startswith("MemAvailable:"):
-            return int(line.split()[1]) / 1048576
-    return 0.0
+    return machine.available_gib()
 
 
 def section_key(name: str) -> str:
@@ -96,8 +94,10 @@ class Listener:
 
     def available(self) -> dict:
         folder = Path(MODELS, FOLDERS.get(MODEL, MODEL))
-        ok = (folder / "config.json").is_file() and any(folder.glob("*.safetensors"))
-        return {"ok": ok, "model": MODEL, "why": None if ok else f"the listening model is not downloaded ({folder.name})", **self.state}
+        off = machine.disabled("listen")
+        ok = not off and (folder / "config.json").is_file() and any(folder.glob("*.safetensors"))
+        return {"ok": ok, "model": MODEL, "why": None if ok else off or f"the listening model is not downloaded ({folder.name})",
+                **self.state}
 
     async def _room(self) -> None:
         """Wait for the memory the worker needs; the Studio's brain is let go first if it is in the way."""

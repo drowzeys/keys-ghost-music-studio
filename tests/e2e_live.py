@@ -8,7 +8,8 @@ from pathlib import Path
 from playwright.async_api import async_playwright
 
 async def main(base, pid):
-    exe = sorted(glob.glob(str(Path.home() / ".cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell")))[-1]
+    from browser_exe import chromium
+    exe = chromium()
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=exe, args=["--autoplay-policy=no-user-gesture-required"])
         pg = await b.new_page(viewport={"width": 1440, "height": 900})
@@ -29,12 +30,12 @@ async def main(base, pid):
             await pg.mouse.down(); await pg.wait_for_timeout(400); await pg.mouse.up()
         await pg.locator("#liveStyle").fill("bright synth arpeggio, punchy drums")
         await pg.click("#liveStyleSet")
-        await pg.click("#livePanel .head")  # focus away from the input, then the computer keyboard plays
+        await pg.click("#viewLive .tabhead")  # focus away from the input, then the computer keyboard plays
         for k in "asdfgh":
             await pg.keyboard.down(k); await pg.wait_for_timeout(250); await pg.keyboard.up(k)
         await pg.wait_for_timeout(2000)
         state = await pg.evaluate("fetch('/api/live').then(r => r.json())")
-        await pg.screenshot(path="data/e2e/live-panel.png")
+        Path("data/e2e").mkdir(parents=True, exist_ok=True); await pg.screenshot(path="data/e2e/live-panel.png")
         await pg.click("#liveSave")
         await pg.wait_for_timeout(3000)
         await pg.click("#liveStop")

@@ -171,7 +171,7 @@ function nodeMeta(n) {
     if (p.audio_end) return `streaming · ${fmt(p.audio_end / RATE)} made`;
     return p.stage ? `writing the ${p.stage === "abc" ? "score" : p.stage}…${p.abc_bars ? ` (${p.abc_bars} bars)` : ""}` : "starting…";
   }
-  if (n.status === "done") return `${fmt(t.audio_s)} · made in ${Math.round(t.total_s || 0)} s${n.plan ? ` · ${n.plan.bpm} BPM ${n.plan.keyscale}` : ""}`;
+  if (n.status === "done") return `${fmt(t.audio_s)} · ${n.change === "upload" ? "your recording" : t.total_s ? `made in ${Math.round(t.total_s)} s` : "made elsewhere"}${n.plan ? ` · ${n.plan.bpm} BPM ${n.plan.keyscale}` : ""}`;
   if (n.status === "failed") return "failed: " + (n.error || "");
   return n.status;
 }
@@ -576,12 +576,12 @@ document.addEventListener("click", (e) => {
     d.addEventListener("click", (ev) => { if (ev.target === d || ev.target.closest("[data-close]")) { ev.preventDefault(); d.close(); } }); document.body.append(d); }
   d.querySelector("img").src = img.dataset.full; d.querySelector("a[target]").href = img.dataset.full; d.showModal();
 });
-function mvNote() { const m = health && health.music_video; return m && m.busy ? "Music video: " + (m.stage || "working…") : "Each storyboard's shots become H3 clips (about 3 min per clip on this machine), cut to the song, under 5 MB."; }
+function mvNote() { const m = health && health.music_video; if (m && m.ok === false && m.why) return m.why + " — storyboards can still be proposed."; return m && m.busy ? "Music video: " + (m.stage || "working…") : "Each storyboard's shots become H3 clips (about 3 min per clip on this machine), cut to the song, under 5 MB."; }
 function mvHtml(nid) {
   const n = view.nodes[nid];
   return (n.videos || []).map((v) => `<div class="card"><h4>${esc(v.name)} <span class="chip">${esc(v.status)}${v.progress ? ` ${v.progress.at}/${v.progress.of}` : ""}</span></h4><div>${esc(v.concept)}</div>
     <details><summary class="note">${v.shots.length} shots of ${v.each_s} s</summary><ol>${v.shots.map((s) => `<li><span class="k">${esc(s.section)}</span> ${esc(s.prompt)} ${s.status === "done" ? "✓" : ""}</li>`).join("")}</ol></details>
-    ${v.status === "done" ? `<video controls playsinline preload="none" src="/api/projects/${pid}/nodes/${nid}/${v.file}" style="width:100%;border-radius:8px"></video><div class="k">${(v.export.bytes / 1e6).toFixed(1)} MB · ${v.export.size} · made in ${Math.round(v.total_s / 60)} min</div><button data-mvsave="${v.id}" class="primary">⬇ Save music video</button>` : ""}
+    ${v.status === "done" ? `<video controls playsinline preload="none" src="/api/projects/${pid}/nodes/${nid}/${v.file}" style="width:100%;border-radius:8px"></video><div class="k">${(v.export.bytes / 1e6).toFixed(1)} MB · ${v.export.size} · made in ${Math.round(v.total_s / 60)} min</div><button data-mvsave="${v.id}" class="primary">⬇ Save music video</button>${v.export.hq_bytes ? ` <a href="/api/projects/${pid}/nodes/${nid}/video/${v.id}/music-video.mp4?hq=1" download>high quality (${(v.export.hq_bytes / 1e6).toFixed(0)} MB)</a>` : ""}` : ""}
     ${["proposed", "failed"].includes(v.status) ? `<button data-mv="render" data-id="${v.id}">Render this one</button>` : ""}${v.error ? `<div class="warn">${esc(v.error)}</div>` : ""}</div>`).join("");
 }
 $("#takeBody").addEventListener("click", async (e) => {

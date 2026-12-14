@@ -139,14 +139,16 @@ def test_magenta_gate_refuses_instead_of_oom(tmp_path, monkeypatch):
     monkeypatch.setattr(L.httpx, "AsyncClient", NoHttp)
 
     # plenty of room: admitted, and a second Magenta job is refused while the first holds the gate
-    monkeypatch.setattr(L, "meminfo", lambda: {"MemFree": 60.0, "MemAvailable": 80.0})
+    monkeypatch.setattr(L.machine, "gpu_free_gib", lambda: 60.0)
+    monkeypatch.setattr(L.machine, "available_gib", lambda: 80.0)
     gate = L.MRTGate(FakeStudio(False), FakeCovers())
     asyncio.run(gate.acquire("a jam"))
     with pytest.raises(TreeError, match="busy"):
         asyncio.run(gate.acquire("Live mode"))
     asyncio.run(gate.release())
     # short of memory while ACE is making a song: refused with the reason, gate free again
-    monkeypatch.setattr(L, "meminfo", lambda: {"MemFree": 10.0, "MemAvailable": 30.0})
+    monkeypatch.setattr(L.machine, "gpu_free_gib", lambda: 5.0)  # short on a Spark (JAX, ~23 GB) and on a Mac (MLX, ~5 GB)
+    monkeypatch.setattr(L.machine, "available_gib", lambda: 15.0)
     gate = L.MRTGate(FakeStudio(True), FakeCovers())
     with pytest.raises(TreeError, match="not enough memory"):
         asyncio.run(gate.acquire("Live mode"))

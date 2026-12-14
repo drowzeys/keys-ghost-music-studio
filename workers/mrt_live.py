@@ -29,11 +29,11 @@ def main() -> None:
     import numpy as np
     from magenta_rt import audio, paths
     paths.set_magenta_home(os.environ["MRT_HOME"])
-    from magenta_rt import MagentaRTJax
+    import mrt_backend
     from magenta_rt.config import DRUM_PIANOROLL, MUSICCOCA, PIANOROLL_WITH_ONSETS
 
     size = os.environ.get("MRT_SIZE", "mrt2_small")
-    mrt = MagentaRTJax(size=size, temperature=1.1, top_k=40, cfg_scales={"musiccoca": 3.0, "notes": 1.0, "drums": 1.0})
+    mrt = mrt_backend.load(size, temperature=1.1, top_k=40, cfg_scales={"musiccoca": 3.0, "notes": 1.0, "drums": 1.0})
     lock = threading.Lock()
     st = {"emb": np.asarray(mrt.embed_style("warm electric piano and soft drums", use_mapper=True), dtype=np.float32),
           "held": set(), "onsets": set(), "drums": True, "params": {"temperature": 1.1, "top_k": 40, "cfg_musiccoca": 3.0, "cfg_notes": 1.0},

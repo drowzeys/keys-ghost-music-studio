@@ -46,9 +46,7 @@ Morning light, come slow, come slow
 Stay a while before you go"""
 
 
-def chromium():
-    found = sorted(glob.glob(str(Path.home() / ".cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell")))
-    return found[-1] if found else None
+from browser_exe import chromium  # noqa: E402
 
 
 class Run:

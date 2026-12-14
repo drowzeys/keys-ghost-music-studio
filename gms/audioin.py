@@ -31,6 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import machine
 from .covers import mem_available_gib
 from .tree import TreeError
 
@@ -78,7 +79,8 @@ class AudioIn:
                 Path(MODELS, "flash-latent-encoder", "flash-latent-translator-v1.safetensors"),
                 Path(MODELS, "yue2-vae", "model.safetensors"), Path(MODELS, "Yue2-WannabeTokenizer", "wannabe_tokenizer")]
         missing = [p.name for p in need if not p.exists()]
-        return {"ok": not missing, "why": f"missing: {', '.join(missing)}" if missing else None, **self.state}
+        off = machine.disabled("audio_in")
+        return {"ok": not missing and not off, "why": off or (f"missing: {', '.join(missing)}" if missing else None), **self.state}
 
     # ----- the worker: tokens and latent of a recording, cached beside it -----
 

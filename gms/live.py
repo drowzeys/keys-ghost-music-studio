@@ -25,6 +25,7 @@ from pathlib import Path
 
 import httpx
 
+from . import machine
 from .tree import TreeError
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,23 +33,23 @@ MRT_PY = os.environ.get("GMS_MRT_PYTHON", str(ROOT / ".venv-mrt/bin/python"))
 MRT_HOME = os.environ.get("GMS_MRT_HOME", os.path.expanduser("~/models/magenta-rt/mrt2"))
 MRT_SIZE = os.environ.get("GMS_MRT_SIZE", "mrt2_small")
 STUDIO = os.environ.get("STUDIO_URL", "http://127.0.0.1:7870")
-PEAK_GIB = 22.9  # measured MemAvailable drop of one MRT process with the fixed pool (scripts/measure_peak.py)
+# measured drop of available memory for one MRT process: 22.9 GiB through JAX with the fixed pool on the DGX Spark
+# (scripts/measure_peak.py); through MLX on an M5 Ultra a jam process peaked at 4.58 GB footprint (2.34 GiB of Metal)
+MAC_PEAK_GIB = 4.6
+PEAK_GIB = float(os.environ.get("GMS_MRT_PEAK_GIB", MAC_PEAK_GIB if machine.MAC else 22.9))
+MRT_BACKEND = os.environ.get("MRT_BACKEND", "mlx" if machine.MAC else "jax")
 NEED_GIB = float(os.environ.get("GMS_MRT_NEED_GIB", PEAK_GIB + 3))
-GUARD_FLOOR_GIB = float(os.environ.get("GMS_GUARD_GIB", 20))
+GUARD_FLOOR_GIB = machine.guard_floor_gib()
 EVICT_DIRS = [d for d in os.environ.get("GMS_EVICT_DIRS", os.path.expanduser("~/models/ming-image-0.2-design")).split(":") if d]
 ACE_PAUSE = ROOT / "data" / "ace-paused-by-magenta.json"  # ace_keeper leaves ACE down while this exists
 MAGENTA = ROOT / "data" / "magenta"  # jams and live recordings made outside a song
-MRT_ENV = {"MRT_HOME": MRT_HOME, "MRT_SIZE": MRT_SIZE, "XLA_PYTHON_CLIENT_PREALLOCATE": "true", "XLA_PYTHON_CLIENT_MEM_FRACTION": "0.16"}
-MEASURED = {"rtf": {"mrt2_small": 0.36, "mrt3_base": 1.5}, "ms_per_frame": {"mrt2_small": 14, "mrt3_base": 60},
-            "worst_200ms_chunk_ms": 91, "peak_gpu_gib": 19.7, "peak_memavailable_drop_gib": PEAK_GIB}
-
-
-def meminfo() -> dict:
-    out = {}
-    for line in open("/proc/meminfo"):
-        k, v = line.split(":", 1)
-        out[k] = int(v.split()[0]) / 1048576
-    return out
+MRT_ENV = {"MRT_HOME": MRT_HOME, "MRT_SIZE": MRT_SIZE, "MRT_BACKEND": MRT_BACKEND, "XLA_PYTHON_CLIENT_PREALLOCATE": "true", "XLA_PYTHON_CLIENT_MEM_FRACTION": "0.16"}
+if MRT_BACKEND == "mlx":  # M5 Ultra, mrt2_small, workers/mrt_bench.py (12-14)
+    MEASURED = {"rtf": {"mrt2_small": 0.42}, "ms_per_frame": {"mrt2_small": 16.6}, "worst_200ms_chunk_ms": 86,
+                "peak_gpu_gib": 2.34, "peak_memavailable_drop_gib": PEAK_GIB, "on": "Apple M5 Ultra, MLX"}
+else:  # DGX Spark, JAX
+    MEASURED = {"rtf": {"mrt2_small": 0.36, "mrt3_base": 1.5}, "ms_per_frame": {"mrt2_small": 14, "mrt3_base": 60},
+                "worst_200ms_chunk_ms": 91, "peak_gpu_gib": 19.7, "peak_memavailable_drop_gib": PEAK_GIB}
 
 
 class MRTGate:
@@ -65,10 +66,10 @@ class MRTGate:
                 "need_gib": NEED_GIB}
 
     def room(self) -> tuple[bool, str]:
-        m = meminfo()
-        ok_gpu = m["MemFree"] >= NEED_GIB  # what a new CUDA process can get (the page cache does not count on GB10)
-        ok_guard = m["MemAvailable"] - PEAK_GIB >= GUARD_FLOOR_GIB + 2  # the guard's floor stays clear at the peak
-        why = (f"{m['MemFree']:.0f} GB usable by the GPU, {m['MemAvailable']:.0f} GB available; Magenta needs {NEED_GIB:.0f} GB "
+        free, avail = machine.gpu_free_gib(), machine.available_gib()
+        ok_gpu = free >= NEED_GIB  # what a new GPU process can get (on GB10 the page cache does not count)
+        ok_guard = avail - PEAK_GIB >= GUARD_FLOOR_GIB + 2  # the guard's floor stays clear at the peak
+        why = (f"{free:.0f} GB usable by the GPU, {avail:.0f} GB available; Magenta needs {NEED_GIB:.0f} GB "
                f"and must leave the memory guard's {GUARD_FLOOR_GIB:.0f} GB")
         return ok_gpu and ok_guard, why
 
@@ -170,9 +171,10 @@ class Jams:
         self.studio, self.gate, self.magenta = studio, gate, magenta
 
     def available(self) -> dict:
-        ok = Path(MRT_PY).is_file() and Path(MRT_HOME, "checkpoints", f"{MRT_SIZE}.safetensors").is_file()
-        return {"ok": ok, "model": f"Magenta RealTime ({MRT_SIZE})", "measured": MEASURED, "gate": self.gate.state(),
-                "why": None if ok else "Magenta RealTime weights or its environment are missing"}
+        off = machine.disabled("magenta")
+        ok = not off and Path(MRT_PY).is_file() and Path(MRT_HOME, "checkpoints", f"{MRT_SIZE}.safetensors").is_file()
+        return {"ok": ok, "model": f"Magenta RealTime ({MRT_SIZE}, {MRT_BACKEND.upper()})", "measured": MEASURED,
+                "gate": self.gate.state(), "why": None if ok else off or "Magenta RealTime weights or its environment are missing"}
 
     def check(self) -> None:
         if not self.available()["ok"]:

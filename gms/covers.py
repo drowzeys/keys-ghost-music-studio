@@ -21,6 +21,7 @@ from pathlib import Path
 
 import httpx
 
+from . import machine
 from .tree import TreeError
 from .writer import SYSTEM, style_line
 
@@ -40,12 +41,9 @@ CONCEPTS = ("Song title: {title}\nIdea: {idea}\nStyle: {style}\nLyrics (excerpt)
 
 
 def mem_available_gib() -> float:
-    """What a new CUDA process can get on a DGX Spark: MemFree (the GPU's free memory excludes the page cache, so
-    MemAvailable overstates it)."""
-    for line in open("/proc/meminfo"):
-        if line.startswith("MemFree:"):
-            return int(line.split()[1]) / 1048576
-    return 0.0
+    """What a new GPU process can get (gms.machine: MemFree on a DGX Spark, whose GPU cannot use the page cache; the
+    unified memory's free estimate on a Mac)."""
+    return machine.gpu_free_gib()
 
 
 def cover_prompt(c: dict, aspect: str = "1:1") -> str:
@@ -64,8 +62,9 @@ class Covers:
         self.state: dict = {"busy": False, "stage": None}
 
     def available(self) -> dict:
-        ok = Path(MING_MODEL, "transformer").is_dir() and Path(MING_PY).is_file()
-        return {"ok": ok, "model": "Ming-Image-0.2-Design", "why": None if ok else "Ming-Image weights are not downloaded yet",
+        off = machine.disabled("ming")
+        ok = not off and Path(MING_MODEL, "transformer").is_dir() and Path(MING_PY).is_file()
+        return {"ok": ok, "model": "Ming-Image-0.2-Design", "why": None if ok else off or "Ming-Image weights are not downloaded yet",
                 **self.state}
 
     async def propose(self, pid: str, nid: str, n: int = 3, note: str = "") -> list[dict]:

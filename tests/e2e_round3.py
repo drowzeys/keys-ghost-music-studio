@@ -12,7 +12,8 @@ from playwright.async_api import async_playwright
 ROOT = Path(__file__).resolve().parents[1]
 
 async def main(base, pid, nid, round_pid):
-    exe = sorted(glob.glob(str(Path.home() / ".cache/ms-playwright/chromium_headless_shell-1255/*/chrome-headless-shell")))[-1]
+    from browser_exe import chromium
+    exe = chromium()
     shots = ROOT / "data/e2e"; shots.mkdir(parents=True, exist_ok=True)
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=exe, args=["--autoplay-policy=no-user-gesture-required"])

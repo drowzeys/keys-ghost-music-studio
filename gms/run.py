@@ -19,7 +19,8 @@ def main() -> None:
         s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         s.bind((host, int(port)))
         socks.append(s)
-    config = uvicorn.Config("gms.app:app", log_level="info")
+    # the app keeps endless background loops (the ACE keeper): without a limit SIGTERM waited on them forever (12-14)
+    config = uvicorn.Config("gms.app:app", log_level="info", timeout_graceful_shutdown=5)
     uvicorn.Server(config).run(sockets=socks)
 
 

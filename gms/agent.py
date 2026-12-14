@@ -18,7 +18,9 @@ What the person types is read in code first (picks, back, instrumental, "you cho
 from __future__ import annotations
 
 import re
+import subprocess
 import time
+from pathlib import Path
 
 from . import catalog
 from .tree import TreeError
@@ -379,6 +381,38 @@ class Agent:
         return self.post(pid, "ghost", f"Branching: {added[0]['letter']}: {added[0]['label']}. It joins the queue.",
                          [act(f"Pick {added[0]['letter']}", "pick", node=added[0]["id"])])
 
+    def upload_take(self, pid: str, uid: str) -> dict:
+        """An uploaded recording as a take in the tree (its own audio, not an ACE render), so covers, music videos, the
+        waveform and downloads work on it. Its spec is the brief (with what the Ghost heard, if it listened), its plan says
+        what is known: the measured tempo and key, and the heard caption."""
+        info = self.studio.inputs.info(uid)
+        folder = self.studio.inputs.folder(uid)
+        tree = self.studio.store.load(pid)
+        b = tree.data["brief"]
+        name = Path(info["name"]).stem
+        spec = self.studio.base_spec(tree)
+        spec.update(title=b.get("title") or name, upload=uid)
+        seconds = float(info.get("seconds") or 0)
+        one = tree.add_options(tree.ghost, [{"label": name, "change": "upload", "why": "your recording, as it is", "spec": spec}],
+                               same_round=True)[0]
+        nf = self.studio.store.node_folder(pid, one["id"])
+        src = folder / "audio.wav" if (folder / "audio.wav").is_file() else next(folder.glob("original.*"))
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-ar", "48000", "-ac", "2", str(nf / "take.flac")], check=True, timeout=600)
+        orig = next(iter(sorted(folder.glob("original.mp3"))), None)
+        if orig is not None:  # the upload's own MP3, untouched
+            (nf / "take.mp3").write_bytes(orig.read_bytes())
+        else:
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(nf / "take.flac"), "-b:a", "256k", str(nf / "take.mp3")], check=True, timeout=600)
+        heard = b.get("heard") or {}
+        tree.set(one["id"], status="done", files={"mp3": "take.mp3"}, progress={"audio_end": int(seconds * 48000)},
+                 timings={"audio_s": round(seconds, 1)},
+                 plan={"caption": heard.get("caption") or b.get("free") or f"Your recording {info['name']}",
+                       "bpm": (spec.get("style") or {}).get("bpm") or info.get("bpm_estimate") or "free",
+                       "keyscale": (spec.get("style") or {}).get("keyscale") or info.get("key_estimate") or "free",
+                       "timesignature": "", "duration": round(seconds, 1)})
+        self.studio.save(tree)
+        return tree.get(one["id"])
+
     async def use_upload(self, pid: str, uid: str, how: str) -> dict:
         info = self.studio.inputs.info(uid)
         tree = self.studio.store.load(pid)
@@ -404,10 +438,22 @@ class Agent:
                 style["duration"] = min(600, round(info["seconds"]))
             self.studio.update_brief(pid, style=style, inputs=inputs)
             self.post(pid, "you", f"Match {info['name']}'s tempo, key and length")
+            listener = getattr(self, "listener", None)
+            can = listener.available() if listener is not None else {"ok": False, "why": None}
             return self.post(pid, "ghost", f"Matched: about {style.get('bpm')} BPM, {style.get('keyscale')}, "
                                            f"{style.get('duration')} s. These are estimates from the audio, so check them in the "
-                                           "style panel. To fill in its style too, I can listen to it (Describe it).",
-                             [act("Describe it (the Ghost listens)", "upload:use", upload=uid, how="listen")])
+                                           "style panel. " + ("To fill in its style too, I can listen to it (Describe it)." if can["ok"]
+                                                              else f"Listening is not available here: {can.get('why') or 'no listening model'}."),
+                             [act("Describe it (the Ghost listens)", "upload:use", upload=uid, how="listen")] if can["ok"] else [])
+        if how == "take":
+            if info["kind"] == "midi":
+                raise TreeError("a MIDI file becomes a score, not a take")
+            self.post(pid, "you", f"Put {info['name']} in the tree as a take")
+            one = self.upload_take(pid, uid)
+            return self.post(pid, "ghost", f"{info['name']} is take {one['letter']} now, as it is: its own sound, untouched. Everything "
+                                           "a take has works on it: covers, a music video, the waveform, downloads, comparing, and "
+                                           "branching from it (a branch is a new ACE take).",
+                             [act(f"Pick {one['letter']}", "pick", node=one["id"])], mood="excited")
         if how == "listen":
             listener = getattr(self, "listener", None)
             if info["kind"] == "midi" or listener is None:

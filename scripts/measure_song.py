@@ -2,10 +2,13 @@
 
     python scripts/measure_song.py --duration 60 --out data/measure/first.mp3
 """
-import argparse, json, time, urllib.request, threading
+import argparse, json, os, sys, time, urllib.request, threading
 from pathlib import Path
 
-ACE = "http://127.0.0.1:23765"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from gms import machine  # noqa: E402  (Linux /proc/meminfo or macOS vm_stat)
+
+ACE = os.environ.get("ACE_URL", "http://127.0.0.1:23765")
 CAPTION = ("Warm indie pop, bright clean electric guitar, soft synth pads, punchy drums, round electric bass. "
            "Gentle female vocal, hopeful and light. Builds into a sing-along chorus.")
 LYRICS = """[Verse 1 - Clean Guitar, Soft Drums, Female Vocal]
@@ -31,9 +34,7 @@ def call(path, body=None):
 
 
 def mem_used_gib():
-    info = dict(l.split(":", 1) for l in open("/proc/meminfo"))
-    kb = lambda k: int(info[k].split()[0])
-    return (kb("MemTotal") - kb("MemAvailable")) / 1048576
+    return machine.total_gib() - machine.available_gib()
 
 
 def main():

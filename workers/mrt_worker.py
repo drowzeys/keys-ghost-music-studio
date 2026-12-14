@@ -33,12 +33,12 @@ def main() -> None:
     import numpy as np
     from magenta_rt import audio, paths
     paths.set_magenta_home(os.environ["MRT_HOME"])
-    from magenta_rt import MagentaRTJax
+    import mrt_backend
     from magenta_rt.config import DRUM_PIANOROLL, MUSICCOCA
 
     t0 = time.monotonic()
     cfg = {"musiccoca": 3.0, "notes": 0.1, "drums": 1.0}
-    mrt = MagentaRTJax(size=a.size, temperature=a.temperature, top_k=a.top_k, cfg_scales=cfg)
+    mrt = mrt_backend.load(a.size, temperature=a.temperature, top_k=a.top_k, cfg_scales=cfg)
     load_s = time.monotonic() - t0
     parts, weights = [], []
     if a.prompt:

@@ -8,7 +8,8 @@ from pathlib import Path
 from playwright.async_api import async_playwright
 
 async def main(base, wav):
-    exe = sorted(glob.glob(str(Path.home() / ".cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell")))[-1]
+    from browser_exe import chromium
+    exe = chromium()
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=exe, args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
                                                                f"--use-file-for-fake-audio-capture={wav}", "--autoplay-policy=no-user-gesture-required"])

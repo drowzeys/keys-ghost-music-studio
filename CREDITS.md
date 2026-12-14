@@ -38,6 +38,9 @@ Ghost proposing, the person picking, roads not taken kept and dimmed, any node w
 - **NVIDIA Nemotron 3.5 Bolt** (NVIDIA, OpenMDW License Agreement 1.1), as the local **Imagination Studio** (Keys and
   Sam Wasserman / Wasserman Productions, Apache-2.0) runs it as its managed engine (engine by MiaAI-Lab on TensorFold,
   MIT / Apache-2.0). This app only asks the Studio to load it, through the Studio's own API, and talks to it.
+- On a Mac, the brain is **Qwen3.8-27B** (Macs with 96 GB or more) or **Qwen3-4B-Instruct-2507** (smaller Macs) by the
+  **Qwen team, Alibaba** (Apache-2.0), in the 4-bit MLX conversions by **mlx-community**, served by **mlx-lm**
+  (Apple, MIT) through its OpenAI-compatible server (`scripts/brain-mlx.sh`).
 - **Kokoro-82M** by hexgrad (Apache-2.0): the Ghost's voice. misaki and spaCy (MIT) for its text.
 - **faster-whisper** by SYSTRAN (MIT) with **Whisper small** by OpenAI (MIT): hearing the person.
 
@@ -53,7 +56,7 @@ Ghost proposing, the person picking, roads not taken kept and dimmed, any node w
 - **Magenta RealTime 2** (`mrt2_small`) by **Google DeepMind** (Magenta team), weights CC-BY-4.0, code Apache-2.0
   ([github.com/magenta/magenta-realtime](https://github.com/magenta/magenta-realtime)): Live mode (`workers/mrt_live.py`,
   music generated in 200 ms steps steered by the notes held, a style and a drums switch) and offline jams
-  (`workers/mrt_worker.py`), through the library's JAX path. **Magenta RealTime 3** (`mrt3_base`) was measured
+  (`workers/mrt_worker.py`), through the library's JAX path on Linux and its MLX path on a Mac (`workers/mrt_backend.py`). **Magenta RealTime 3** (`mrt3_base`) was measured
   (`workers/mrt_bench.py`) and is too slow here for live audio-to-audio. Weights are downloaded by you, not shipped.
 
 ## Music videos
@@ -97,7 +100,10 @@ Ghost proposing, the person picking, roads not taken kept and dimmed, any node w
 
 FastAPI, Uvicorn (BSD-3-Clause), HTTPX (BSD-3-Clause), NumPy (BSD-3-Clause), mido (MIT) for MIDI uploads, FFmpeg
 (LGPL-2.1+/GPL) for audio and video uploads, abcjs (MIT, loaded from cdnjs) to draw scores, Three.js (MIT, loaded from
-cdnjs) for Boo, Playwright (Apache-2.0) for the end-to-end test.
+cdnjs) for Boo, Playwright (Apache-2.0) for the end-to-end test. On a Mac: **MLX** and **mlx-lm** by Apple machine
+learning research (MIT) run ACE Music's three models, Magenta RealTime and the brain; **uv** by Astral (MIT/Apache-2.0)
+installs the environments; the static **FFmpeg** builds for macOS by **Martin Riedl** (ffmpeg.martin-riedl.de, GPL) are
+used when no ffmpeg is installed; ACE Music's own prebuilt `acemusic` program (Apache-2.0) comes from its release.
 
 ## Covers of recordings
 

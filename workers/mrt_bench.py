@@ -1,23 +1,30 @@
-"""Real-time factor of Magenta RealTime (Google DeepMind) through its JAX path on this GPU: warm, jit-compiled
-generation, per 40 ms frame. RTF = compute time / audio time (under 1.0 = faster than real time).
+"""Real-time factor of Magenta RealTime (Google DeepMind) on this machine, through JAX (CUDA) or MLX (Apple silicon,
+MRT_BACKEND=mlx): warm generation, per 40 ms frame. RTF = compute time / audio time (under 1.0 = faster than real time).
 
-    MRT_HOME=<dir with resources/ and checkpoints/> python workers/mrt_bench.py mrt3_base [seconds]
+    MRT_HOME=<dir with resources/ and checkpoints/> [MRT_BACKEND=mlx] python workers/mrt_bench.py mrt3_base [seconds]
 """
 import os, sys, time
 os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
 from magenta_rt import paths
 paths.set_magenta_home(os.environ["MRT_HOME"])
-from magenta_rt import MagentaRTJax
 from magenta_rt.config import MUSICCOCA
-import jax
+import mrt_backend
+
+MLX = os.environ.get("MRT_BACKEND", "jax") == "mlx"
 
 size = sys.argv[1] if len(sys.argv) > 1 else "mrt3_base"
 seconds = float(sys.argv[2]) if len(sys.argv) > 2 else 4.0
 a2a = size.startswith("mrt3")
 cfg = {"musiccoca": 1.4, "audio": 0.6, "role": 3.6} if a2a else {"musiccoca": 3.0, "notes": 0.1, "drums": 1.0}
 t0 = time.time()
-mrt = MagentaRTJax(size=size, temperature=1.0, top_k=30, cfg_scales=cfg)
-print(f"{size}: loaded in {time.time() - t0:.1f}s on {jax.devices()}", flush=True)
+mrt = mrt_backend.load(size, temperature=1.0, top_k=30, cfg_scales=cfg)
+if MLX:
+    import mlx.core as mx
+    where = f"MLX on {mx.default_device()}"
+else:
+    import jax
+    where = str(jax.devices())
+print(f"{size}: loaded in {time.time() - t0:.1f}s on {where}", flush=True)
 emb = mrt.embed_style("warm flute melody", use_mapper=True)
 frames = int(seconds * 25)
 for run in ("cold (compile)", "warm", "warm"):
@@ -40,5 +47,8 @@ for chunk in (25, 10, 5):  # 1 s, 400 ms, 200 ms
     el = time.time() - t
     print(f"streaming {n} x {chunk * 40} ms chunks (warm): {el:.2f}s for {n * chunk / 25:.1f}s audio -> RTF {el / (n * chunk / 25):.2f}, "
           f"worst chunk {worst * 1000:.0f} ms", flush=True)
-stats = jax.devices()[0].memory_stats() or {}
-print("peak GPU bytes in use:", round(stats.get("peak_bytes_in_use", 0) / 2**30, 1), "GiB")
+if MLX:
+    print("peak Metal memory:", round(mx.get_peak_memory() / 2**30, 2), "GiB")
+else:
+    stats = jax.devices()[0].memory_stats() or {}
+    print("peak GPU bytes in use:", round(stats.get("peak_bytes_in_use", 0) / 2**30, 1), "GiB")

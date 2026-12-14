@@ -35,7 +35,7 @@ from urllib.parse import unquote
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 
-from . import catalog, credits
+from . import catalog, credits, machine
 from .ace import Ace, AceError
 from .agent import Agent
 from .brain import Brain
@@ -98,6 +98,10 @@ def build() -> FastAPI:
         studio.resume()
         studio.spawn(covers.recover())
         studio.spawn(ace_keeper())
+        from .musicvideo import VIDEO_PAUSE as _VP
+        if _VP.is_file():  # a music video had paused ACE and the app restarted (the render died with it)
+            _VP.unlink(missing_ok=True)
+            studio.spawn(asyncio.to_thread(subprocess.run, [str(ROOT / "scripts/ace.sh"), "start"], capture_output=True, timeout=900))
         if ACE_PAUSE.is_file():  # Magenta paused ACE and the app restarted (its engine died with it): ACE comes back
             ACE_PAUSE.unlink(missing_ok=True)
             studio.spawn(asyncio.to_thread(subprocess.run, [str(ROOT / "scripts/ace.sh"), "start"], capture_output=True, timeout=900))
@@ -106,10 +110,11 @@ def build() -> FastAPI:
         """Brings ACE Music back if it is down for 2 minutes and no cover batch has paused it on purpose (e.g. after the
         memory guard killed it, 12-12: it stayed down until restarted by hand)."""
         from .covers import PAUSE
+        from .musicvideo import VIDEO_PAUSE
         down_since = None
         while True:
             await asyncio.sleep(30)
-            if PAUSE.is_file() or ACE_PAUSE.is_file() or gate.owner or covers.state.get("busy") or await studio.ace.ready():
+            if PAUSE.is_file() or ACE_PAUSE.is_file() or VIDEO_PAUSE.is_file() or gate.owner or covers.state.get("busy") or await studio.ace.ready():
                 down_since = None
                 continue
             down_since = down_since or time.monotonic()
@@ -155,7 +160,7 @@ def build() -> FastAPI:
             info = {"readiness": "down", "error": str(error)}
         return {"ace": {k: info.get(k) for k in ("readiness", "busy", "lm_backend", "audio_backend", "flash_precision", "queued",
                                                   "running", "error")},
-                "brain": await brain.state(), "voice": await voice.state(), "covers": covers.available(), "jam": jams.available(), "music_video": mv.state, "audio_in": audioin.available(), "listen": listener.available()}
+                "brain": await brain.state(), "voice": await voice.state(), "covers": covers.available(), "jam": jams.available(), "music_video": await mv.health(), "audio_in": audioin.available(), "listen": listener.available(), "machine": machine.summary()}
 
     @app.get("/api/catalog")
     def get_catalog():
@@ -417,25 +422,27 @@ def build() -> FastAPI:
                 return {"boards": await mv.propose(pid, nid, int(body.get("n") or 2))}
             if body.get("do") == "render":
                 return {"video": await mv.render(pid, nid, str(body.get("id")))}
+            if body.get("do") == "recut":
+                return {"video": await mv.recut(pid, nid, str(body.get("id")))}
         except TreeError as error:
             return bad(error, 409)
-        return bad(TreeError("do: propose | render"))
+        return bad(TreeError("do: propose | render | recut"))
 
     @app.get("/api/projects/{pid}/nodes/{nid}/video/{vid}/music-video.mp4")
-    def music_video_file(pid: str, nid: str, vid: str):
+    def music_video_file(pid: str, nid: str, vid: str, hq: int = 0):
         import re as _re
         if not _re.fullmatch(r"v[0-9a-f]{8}", vid):
             return bad(TreeError("no such video"), 404)
         try:
             tree = studio.store.load(pid)
-            path = studio.store.node_folder(pid, nid) / "video" / vid / "music-video.mp4"
+            path = studio.store.node_folder(pid, nid) / "video" / vid / ("music-video-hq.mp4" if hq else "music-video.mp4")
         except TreeError as error:
             return bad(error, 404)
         if not path.is_file():
             return bad(TreeError("not rendered"), 404)
         title = tree.get(nid)["spec"].get("title") or tree.data["brief"].get("title") or tree.data["title"]
         safe = "".join(ch for ch in title if ch.isalnum() or ch in " -_")[:60].strip() or "ghost-music"
-        return FileResponse(path, media_type="video/mp4", filename=f"{safe} (music video).mp4")
+        return FileResponse(path, media_type="video/mp4", filename=f"{safe} (music video{', high quality' if hq else ''}).mp4")
 
     # ----- finishing: loudness, mastering presets, waveform peaks, titles (ideas from SoundBot and Remiqora) -----
 
@@ -785,6 +792,7 @@ def upload_actions(info: dict) -> list[dict]:
     if info["kind"] == "midi":
         return [act("Use it as the melody", "upload:use", upload=info["id"], how="score")]
     return [act("Describe it (the Ghost listens)", "upload:use", upload=info["id"], how="listen"),
+            act("Put it in the tree as a take", "upload:use", upload=info["id"], how="take"),
             act("Make a cover of it", "upload:use", upload=info["id"], how="cover"),
             act("Continue it (+1 min)", "upload:use", upload=info["id"], how="continue"),
             act("Use as sound reference", "upload:use", upload=info["id"], how="reference"),

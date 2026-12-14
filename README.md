@@ -54,6 +54,7 @@ an edited score, a new ending), go back to any earlier take, compare two takes A
 | Music videos | MiniMax H3 via the Imagination Studio's queue | the Studio decides memory and cooling |
 | Listening | ACE-Step Captioner (`workers/listen_worker.py`, `.venv-listen`: a 3 MB overlay on ACE's own venv) | `GMS_LISTEN_MODELS`; ~17 GB on the GPU for ~10 s a song, one at a time, cached per file |
 | The app | FastAPI + one page (`static/`) | `serve.sh start`; one process on all addresses (`gms/run.py`) |
+| On a Mac | ACE Music and Magenta on MLX, the brain on mlx-lm | see "Run on a Mac" |
 
 ## Start / stop
 
@@ -79,6 +80,48 @@ GMS_EVICT_EXTRA="/data/models/ming-image-0.2-design:/data/models/magenta-rt"   #
 
 The Ghost's brain and the music videos use a local [Imagination Studio](https://github.com/drowzeys) when one runs at
 `127.0.0.1:7870`; without it the Ghost uses built-in lines (or `GMS_BRAIN_URL`) and music videos are off.
+
+## Run on a Mac
+
+Ghost Music Studio runs natively on a Mac with Apple silicon: ACE Music V1 Flash with all three of its models on MLX,
+the Ghost's brain on mlx-lm, Magenta RealTime (Live and jams) on its MLX backend. `gms/machine.py` reads the Mac's
+memory from `vm_stat`, `serve.sh` and the scripts run without systemd, `setsid`, `/proc` or `nvidia-smi`, and the
+memory guard watches the same numbers.
+
+```sh
+scripts/setup-mac.sh          # uv, the app's .venv, ffmpeg, ACE Music (MLX) + its models, mlx-lm, Magenta RealTime
+./serve.sh start              # guard, ACE Music, the brain (mlx-lm on 127.0.0.1:8791), the app on 127.0.0.1:8790
+./serve.sh stop all           # everything, the guard too
+```
+
+Everything goes under `~/ghost-music-studio-models` (`GMS_MODELS_HOME`); each download first checks that
+`GMS_DISK_FLOOR_GIB` (default 25) GiB of disk stay free. Disk: ACE Music's MLX models 10.1 GiB, Magenta RealTime 2
+small 2.4 GiB, the brain 15 GB (Qwen3.8-27B 4-bit; under 96 GB of memory Qwen3-4B 4-bit, about 2.3 GB, not measured
+here), environments ~2.5 GB.
+
+Measured on an Apple M5 Ultra (256 GB), against the DGX Spark this app was built on:
+
+| Part | M5 Ultra (MLX) | DGX Spark (CUDA) |
+| --- | --- | --- |
+| ACE Music: a ~60 s take in the app | 13.7 s and 12.1 s (first audio 7.1 s and 5.6 s), 4.3-4.9x real time | median 33.3 s (first audio 24.4 s), 1.43x |
+| ACE Music: a 180 s song (score first) | 33.4 s, first audio 9.2 s, 5.4x real time | median 143.7 s for 150-240 s songs, 1.29x |
+| ACE Music memory | ready in 24 s; +10.9 GiB used at the song's peak; workers' footprint 6.0 GB after it | ~25 GB |
+| The Ghost's brain | Qwen3.8-27B 4-bit: 15 GB (peak 16 GB), first turn 17.3 s with the load, then ~33 tokens/s | Nemotron 3.5 Bolt, 32 GB |
+| Magenta RealTime 2 small | 16.6 ms per 40 ms frame (RTF 0.42), worst 200 ms chunk 86 ms; 2.34 GiB of Metal, 4.6 GB process | 14 ms (RTF 0.36), worst 82-91 ms; 19.7 GiB |
+| A 15 s jam in the app | 12.1 s with the model load | |
+
+Live mode kept up on the Mac (204 chunks of 200 ms in a 40 s session, recorded and saved into the tree).
+
+What is off on a Mac, and why the app says so instead of failing:
+
+- **Cover art and pictures (Ming-Image)**, **listening (ACE-Step Captioner)** and **reading recordings into ACE Music
+  (HoppouAI)**: their workers pick Metal (MPS) by themselves, but their weights (about 50, 21 and a few GB) are not
+  part of `setup-mac.sh`; each tab says the weights are missing. Untested on a Mac.
+- **Music videos (MiniMax H3)** are rendered by the Imagination Studio's queue: off, with that reason, when no Studio
+  answers at `STUDIO_URL`.
+- On a smaller Mac the heavy engines are turned off by memory (`gms/machine.py`, `NEEDS_GIB`: Ming 96 GB, listening
+  48 GB, Magenta 24 GB, music videos 128 GB of memory), with the reason in the tab; `GMS_DISABLE=ming,listen,...` turns
+  any of them off by hand. ACE Music picks staged generation itself on chips other than Max and Ultra.
 
 ## What ACE Music can and cannot do here
 

@@ -37,7 +37,7 @@ def main() -> None:
     import numpy as np
     import torch
 
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = os.environ.get("GMS_DEVICE") or ("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
     result = {"device": device}
     t0 = time.monotonic()
     if a.what in ("tokens", "both"):

@@ -13,6 +13,12 @@ CREDITS = [
     {"name": "NVIDIA Nemotron 3.5 Bolt", "by": "NVIDIA", "url": "https://huggingface.co/nvidia",
      "what": "the Ghost's brain, as the local Imagination Studio runs it (engine by MiaAI-Lab on TensorFold)",
      "licence": "OpenMDW License Agreement 1.1"},
+    {"name": "Qwen3.8-27B (Mac brain) and Qwen3-4B-Instruct-2507 (small-Mac brain)", "by": "the Qwen team, Alibaba; MLX "
+             "4-bit conversions by mlx-community", "url": "https://huggingface.co/mlx-community/Qwen3.8-27B-4bit",
+     "what": "the Ghost's brain on a Mac (scripts/brain-mlx.sh picks one from the Mac's memory)", "licence": "Apache-2.0"},
+    {"name": "MLX and mlx-lm", "by": "Apple machine learning research", "url": "https://github.com/ml-explore/mlx",
+     "what": "on a Mac: ACE Music's three models, Magenta RealTime and the Ghost's brain (mlx-lm's OpenAI-compatible server)",
+     "licence": "MIT"},
     {"name": "Imagination Studio", "by": "Keys and Sam Wasserman / Wasserman Productions", "url": "https://github.com/drowzeys",
      "what": "hosts and manages the Ghost's brain engine (asked to load it through its own API)", "licence": "Apache-2.0"},
     {"name": "Ming-Image-0.2-Design", "by": "inclusionAI (Ant Group)", "url": "https://github.com/inclusionAI/Ming-Image",
@@ -22,7 +28,8 @@ CREDITS = [
      "url": "https://github.com/magenta/magenta-realtime",
      "what": "Live mode (music generated as it plays, steered by notes and a style) and offline jams; mrt3_base was measured "
              "too slow for live audio-to-audio on this GPU",
-     "licence": "weights CC-BY-4.0 (Magenta RealTime by Google DeepMind), code Apache-2.0; run with JAX (Apache-2.0)"},
+     "licence": "weights CC-BY-4.0 (Magenta RealTime by Google DeepMind), code Apache-2.0; run with JAX (Apache-2.0) on "
+                "Linux and with its MLX backend on a Mac"},
     {"name": "SheetSage2 and MERT-v2-FullSong", "by": "m-a-p (Multimodal Art Projection)",
      "url": "https://huggingface.co/m-a-p/SheetSage2",
      "what": "transcribing an uploaded recording into the score an ACE Music cover follows (run by ACE Music's service)",
@@ -67,6 +74,10 @@ CREDITS = [
      "what": "run ACE Music's DiT and decoder", "licence": "BSD-3-Clause; MIT"},
     {"name": "FFmpeg", "by": "the FFmpeg developers", "url": "https://ffmpeg.org", "what": "reads uploads, extracts video sound",
      "licence": "LGPL-2.1+ / GPL"},
+    {"name": "FFmpeg static builds for macOS", "by": "Martin Riedl", "url": "https://ffmpeg.martin-riedl.de",
+     "what": "the ffmpeg and ffprobe scripts/setup-mac.sh installs on a Mac without one", "licence": "GPL (FFmpeg's)"},
+    {"name": "uv", "by": "Astral", "url": "https://github.com/astral-sh/uv", "what": "installs every Python environment",
+     "licence": "MIT / Apache-2.0"},
     {"name": "mido", "by": "Ole Martin Bjørndalen and contributors", "url": "https://github.com/mido/mido",
      "what": "reads MIDI uploads (turned into ABC scores)", "licence": "MIT"},
     {"name": "abcjs", "by": "Paul Rosen and contributors", "url": "https://github.com/paulrosen/abcjs",

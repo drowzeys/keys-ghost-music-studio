@@ -33,7 +33,9 @@ def main() -> None:
     t0 = time.monotonic()
     model_dir = Path(a.model)
     profile = load_checkpoint_capabilities(model_dir)
-    args = argparse.Namespace(processor=None, dtype="bfloat16", attn_implementation="eager", device="cuda:0",
+    # CUDA on Linux, Metal (MPS) on a Mac with Apple silicon (GMS_DEVICE overrides)
+    device = os.environ.get("GMS_DEVICE") or ("cuda:0" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
+    args = argparse.Namespace(processor=None, dtype="bfloat16", attn_implementation="eager", device=device,
                               device_map="none", num_gpus=1)
     model, processor = load_model_and_processor(model_dir, args)
     result["load_s"] = round(time.monotonic() - t0, 1)
@@ -51,7 +53,10 @@ def main() -> None:
         except Exception as error:  # noqa: BLE001 - one bad job is reported, the rest go on
             result["jobs"].append({"out": job["out"], "seconds": round(time.monotonic() - t1, 1), "ok": False,
                                    "error": f"{type(error).__name__}: {str(error)[:300]}"})
-        result["peak_gpu_gib"] = round(torch.cuda.max_memory_allocated() / 2**30, 1)
+        if device.startswith("cuda"):
+            result["peak_gpu_gib"] = round(torch.cuda.max_memory_allocated() / 2**30, 1)
+        elif device == "mps":
+            result["peak_gpu_gib"] = round(torch.mps.driver_allocated_memory() / 2**30, 1)
         Path(a.result).write_text(json.dumps(result))
 
 
