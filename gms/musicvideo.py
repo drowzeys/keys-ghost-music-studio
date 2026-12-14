@@ -94,8 +94,8 @@ class MusicVideos:
             ss = (b["shots"] * (shots // max(1, len(b["shots"])) + 1))[:shots]
             out.append({**b, "id": "v" + uuid.uuid4().hex[:8], "status": "proposed", "each_s": round(each, 2),
                         "shots": [{**s, "seconds": round(each, 2), "status": "planned"} for s in ss]})
-        one.setdefault("videos", [])
-        one["videos"] += out
+        # new proposals replace the old ones nobody rendered; rendered and rendering videos stay
+        one["videos"] = [v for v in one.get("videos") or [] if v.get("status") != "proposed"] + out
         self.studio.save(tree)
         return out
 

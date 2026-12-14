@@ -118,8 +118,10 @@ class AudioIn:
                                                             stdout=open(folder / "worker.log", "ab"), stderr=subprocess.STDOUT,
                                                             env=env, start_new_session=True)
                 code = await proc.wait()
-                if code != 0 and "out of memory" in (folder / "worker.log").read_text(errors="replace")[-4000:].lower():
-                    await asyncio.sleep(10)  # once more after a CUDA start-up OOM, with the page cache dropped
+                for wait in (10, 30, 60):  # a CUDA start-up OOM is usually another GPU job starting at that moment (12-14)
+                    if code == 0 or "out of memory" not in (folder / "worker.log").read_text(errors="replace")[-4000:].lower():
+                        break
+                    await asyncio.sleep(wait)
                     await asyncio.to_thread(subprocess.run, ["python3", str(ROOT / "scripts/evict_cache.py"), MODELS], capture_output=True, timeout=120)
                     proc = await asyncio.create_subprocess_exec(ACE_PY, str(ROOT / "workers/ace_audio.py"), what, str(src), "--out", str(folder),
                                                                 stdout=open(folder / "worker.log", "ab"), stderr=subprocess.STDOUT,

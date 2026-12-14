@@ -33,7 +33,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 
 from . import catalog, credits
 from .ace import Ace, AceError
@@ -117,6 +117,25 @@ def build() -> FastAPI:
     @app.get("/")
     def page():
         return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-store"})
+
+    @app.get("/tutorial")
+    def tutorial():
+        # with the slash, the page's relative media/ paths work here and when the file is opened from the repo
+        return RedirectResponse("/tutorial/", status_code=307)
+
+    @app.get("/tutorial/{name:path}")
+    def tutorial_file(name: str):
+        if name in ("", "index.html"):
+            page = ROOT / "docs" / "tutorial" / "index.html"
+            if not page.is_file():
+                return bad(TreeError("no tutorial yet"), 404)
+            return FileResponse(page, headers={"Cache-Control": "no-cache"})
+        base = (ROOT / "docs" / "tutorial").resolve()
+        path = (base / name).resolve()
+        if base not in path.parents or not path.is_file():
+            return JSONResponse({"error": "not found"}, status_code=404)
+        types = {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".md": "text/markdown; charset=utf-8", ".mp4": "video/mp4"}
+        return FileResponse(path, media_type=types.get(path.suffix), headers={"Cache-Control": "max-age=3600"})
 
     @app.get("/static/{name:path}")
     def static(name: str):

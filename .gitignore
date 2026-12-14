@@ -6,3 +6,4 @@ __pycache__/
 uv.lock
 local.env
 .venv-*/
+docs/tutorial/media/*.mp4

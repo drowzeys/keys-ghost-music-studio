@@ -460,7 +460,7 @@ function openTake(nid) {
   if (["queued", "running"].includes(n.status)) foot.push(`<button data-tp="stop">Stop</button>`);
   $("#takeFoot").innerHTML = foot.join("");
   $("#takePanel").showModal();
-  const draw = () => { if (window.ABCJS && (n.abc_final || s.score)) { try { window.ABCJS.renderAbc("scoreView", $("#abcEdit").value, { responsive: "resize", scale: 0.8 }); } catch (_) {} } };
+  const draw = () => { if (window.ABCJS && (n.abc_final || s.score)) { try { window.ABCJS.renderAbc("scoreView", $("#abcEdit").value, { responsive: "resize", scale: 0.8, foregroundColor: "#1b1035" }); } catch (_) {} } };
   draw(); $("#abcEdit").addEventListener("input", draw);
   if (n.status === "done") setupWave(nid);
 }
@@ -549,7 +549,7 @@ function coverNote() {
   const c = health && health.covers; if (!c) return "";
   if (!c.ok) return c.why + " — concepts can be proposed now, rendering comes once it is.";
   if (c.busy) return "Covers: " + (c.stage || "working…");
-  return "Rendering pauses ACE Music for the batch (Ming needs ~80 GB) and starts it again after.";
+  return "Rendering pauses ACE Music for the batch (Ming needs about 50 GB) and starts it again after.";
 }
 function coversHtml(nid) {
   const n = view.nodes[nid];
@@ -625,7 +625,8 @@ $("#takeFoot").addEventListener("click", async (e) => {
 const cmpN = { ids: [], audios: [], on: 0, star: null, timer: null };
 window.__gmsCompare = cmpN;  // read by the end-to-end test
 function cmpCandidates() {
-  const done = (id) => view.nodes[id] && view.nodes[id].status === "done" && view.nodes[id].files && view.nodes[id].files.mp3;
+  const done = (id) => view.nodes[id] && view.nodes[id].status === "done" && view.nodes[id].files && view.nodes[id].files.mp3
+    && (store.get("gms.hidden") === "1" || !view.nodes[id].hidden);  // hidden takes stay out unless Show is on
   let ids = (view.ahead || []).filter(done);
   const g = view.nodes[view.ghost];
   if (ids.length < 2 && g && g.parent) ids = view.nodes[g.parent].children.filter(done);
