@@ -1,0 +1,41 @@
+diff --git a/acemusic/lm/stages.py b/acemusic/lm/stages.py
+index 6fe87ef..42822c7 100644
+--- a/acemusic/lm/stages.py
++++ b/acemusic/lm/stages.py
+@@ -320,7 +320,8 @@ class LMStages:
+         self.sampling = o.get("sampling") or SAMPLING_DEFAULTS
+         seed = o["seed"]
+         user = contract.prepare_user_prompt(o["caption"], o["lyrics"])
+-        chat = contract.build_chat_prompt(user + f"\n\n# Reference\nnone\nuse_abc: {str(o['abc']).lower()}")
++        reference = o.get("reference") or "none"  # (Ghost Music Studio patch) the Reference slot, see options.py
++        chat = contract.build_chat_prompt(user + f"\n\n# Reference\n{reference}\nuse_abc: {str(o['abc']).lower()}")
+         state = job.get("state") or {"stage": "plan", "prefix": self.encode(chat), "ids": [], "music_tokens": []}
+         # Recompute on resume as well: older sessions stored the planner's estimate as a limit.
+         maximum = o.get("max_duration") or contract.MAX_DURATION_SECONDS
+@@ -548,7 +549,7 @@ class LMStages:
+                         if not complete:
+                             if not o["music"]:
+                                 raise ValueError("The score has no playable bar")
+-                            without_abc = contract.build_chat_prompt(user + "\n\n# Reference\nnone\nuse_abc: false")
++                            without_abc = contract.build_chat_prompt(user + f"\n\n# Reference\n{o.get('reference') or 'none'}\nuse_abc: false")
+                             state.update(
+                                 stage="music", prefix=self.encode(without_abc + state["plan"] + "\n\n"), ids=[]
+                             )
+diff --git a/acemusic/options.py b/acemusic/options.py
+index 0d7bb0a..086065a 100644
+--- a/acemusic/options.py
++++ b/acemusic/options.py
+@@ -125,6 +125,13 @@ def validate_options(values: dict) -> dict:
+     if not 1 <= out["cfg_scale"] <= 20:
+         raise ValueError("DiT guidance scale must be between 1 and 20")
+     out["sampling"] = validate_sampling(values)
++    # (Ghost Music Studio patch) Flash's prompt has a Reference slot the released code always fills with "none".
++    # A reference given as music tokens (<|01332|><|08665|>..., e.g. from a community audio tokenizer) goes there.
++    reference = str(values.get("reference") or "").strip()
++    if reference:
++        if not re.fullmatch(r"(?:<\|\d{5}\|>){1,1500}", reference):
++            raise ValueError("reference must be up to 1500 music tokens written as <|NNNNN|>")
++        out["reference"] = reference
+     # A given musical score (ABC), for a cover: the language model writes its plan, then takes
+     # this score in place of writing one, and goes on to the music tokens.
+     score = str(values.get("score") or "").strip()

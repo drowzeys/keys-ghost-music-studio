@@ -90,6 +90,8 @@ def song_request(spec: dict) -> dict:
     if spec.get("score"):
         req["score"] = spec["score"]
         req["abc"] = True
+    if spec.get("reference_tokens"):  # a sound reference (Flash music tokens, gms/audioin.py): a hint to the plan
+        req["reference"] = spec["reference_tokens"]
     return req
 
 
@@ -157,6 +159,8 @@ class Studio:
                 "score": b.get("score") or "", "abc": b.get("abc", True) is not False, "free": b.get("free") or "", "seed": random.randint(1, 999_999)}
         if b.get("title"):
             spec["title"] = b["title"]
+        if b.get("reference_tokens"):
+            spec["reference_tokens"], spec["reference_name"] = b["reference_tokens"], b.get("reference_name")
         return spec
 
     def spec_of(self, tree: Tree, nid: str) -> dict:

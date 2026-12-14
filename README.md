@@ -29,6 +29,12 @@ an edited score, a new ending), go back to any earlier take, compare two takes A
   runs out.
 - **Music videos**: the Ghost writes storyboards, MiniMax H3 clips are rendered by the Imagination Studio's queue and
   cut to the song (under 5 MB).
+- **Real audio into ACE Music**: a recording can be **continued** (it is read into ACE Music's own tokens and latent
+  with HoppouAI's community tokenizer and encoder, then ACE's retake carries on from its end; the join can be audible) or
+  be a **sound reference** (its loudest 40 s go into the Reference slot of Flash's prompt; a hint).
+- **Editing and finishing**: a waveform with a point and a region (redo from the point, save the region as video or MP3),
+  EBU R128 loudness, finishing presets (streaming -14 LUFS, loud -9, warm, bright), compare up to four takes with keys
+  1–4, name a song by its hook, notes as MIDI.
 - **Voice**: hold Talk (Whisper hears you, Kokoro answers) over https; over plain http Talk records a voice memo.
 
 ## What runs where
@@ -76,7 +82,13 @@ The Ghost's brain and the music videos use a local [Imagination Studio](https://
 - **MIDI uploads** become an ABC score (melody + chord names) that ACE Music follows: a real, direct use.
 - **Audio / video uploads**: their sound is extracted (FFmpeg) and measured (length, estimated tempo and key), which can
   set a take's plan, or be covered (SheetSage2 transcription, CC BY-NC weights, installed separately into ACE Music's
-  service). ACE Music cannot continue an uploaded recording (its retake keeps the start of one of its own songs).
+  service). ACE Music's own code cannot start from outside audio; with HoppouAI's community tokenizer and latent encoder
+  the app gives a stopped "context" song the recording as its written music and lets ACE's retake continue it (measured:
+  the kept part is bit-identical, the continuation's harmony matches the recording's end at chroma similarity 0.83 vs
+  0.49 for an unrelated take; the tokenizer matches Flash's own tokens only 22.8% of the time, so the join can be heard).
+- **Sound reference** (hint): a recording's loudest 40 s, as Flash music tokens, in the Reference slot of the prompt.
+  Measured: the same vague caption and seed planned "explosive surf rock" without it and "nylon guitar, violin, hand
+  percussion" with a fingerpicked folk take as the reference.
 - **No stems** or per-instrument regeneration: ACE Music renders one stereo mix. Instrument changes work best through
   the lyrics' section notes, which the app rewrites on an instrument branch (measured: caption-only was ignored).
 - **Covers of a recording** follow a SheetSage2 transcription, whose mistakes carry over.

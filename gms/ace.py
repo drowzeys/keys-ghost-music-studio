@@ -13,7 +13,7 @@ import httpx
 
 ACE_URL = os.environ.get("ACE_URL", "http://127.0.0.1:23765")
 SONG_FIELDS = ("caption", "lyrics", "duration", "max_duration", "seed", "abc", "score", "bpm", "keyscale", "timesignature",
-               "streaming", "sampling", "concurrency")
+               "streaming", "sampling", "concurrency", "reference")
 
 
 class AceError(RuntimeError):

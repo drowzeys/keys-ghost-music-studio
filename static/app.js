@@ -424,6 +424,15 @@ function openTake(nid) {
   $("#takeBody").innerHTML = `
     <div class="note">${esc(n.change)}${n.why ? " · " + esc(n.why) : ""}</div>
     <div class="card"><div class="k">Status</div>${esc(nodeMeta(n))}${t.first_audio_s ? ` · first audio after ${t.first_audio_s} s` : ""}${t.realtime ? ` · ${t.realtime}× real time` : ""}${t.waited_s ? ` · waited ${t.waited_s} s for the GPU` : ""}</div>
+    ${n.status === "done" ? `<div class="card" id="waveCard"><div class="k">Waveform · tap to set a point, drag to pick a region</div>
+      <canvas id="wave" height="90" style="width:100%;height:90px;touch-action:none;cursor:crosshair;display:block;margin-top:4px"></canvas>
+      <div class="note" id="waveSel">Nothing chosen yet.</div>
+      <div class="acts"><button data-wv="redo" disabled title="ACE Music keeps everything before the point and writes the rest again">Redo from the point</button>
+        <button data-wv="regvideo" disabled>Save the region as video</button><button data-wv="regmp3" disabled>Region as MP3</button></div>
+      <div class="k" id="loudLine" style="margin-top:6px">Loudness: measuring…</div>
+      <div class="row3" style="margin-top:4px"><div><label>Finish for downloads</label><select id="masterSel"></select></div><div class="note" id="masterWhat" style="align-self:end"></div></div>
+      <div class="acts"><button data-wv="reference" title="Its loudest 40 seconds go into ACE Music's Reference slot for the next takes (a hint)">Use as sound reference</button>
+        <button data-wv="extend" title="The whole take, then ACE Music carrying on (through the community latent encoder)">Extend this take +60 s</button></div></div>` : ""}
     ${n.plan ? `<div class="card"><div class="k">ACE Music's plan</div>${esc(n.plan.bpm)} BPM · ${esc(n.plan.keyscale)} · ${esc(n.plan.timesignature)} beats a bar · ${esc(n.plan.duration)} s · ${esc(n.plan.language || "")}<div>${esc(n.plan.caption || "")}</div></div>` : ""}
     <div class="card"><div class="k">Style</div>${esc(JSON.stringify(s.style || {}))}<div class="k">Instruments</div>${esc(((s.instruments || {}).picked || []).join(", ") || "free")}${((s.instruments || {}).exclude || []).length ? " · no " + esc(s.instruments.exclude.join(", no ")) : ""}
       <div class="k">Seed</div>${esc(s.seed)}${s.retake ? `<div class="k">Kept the first ${s.retake.seconds} s of its parent, new ending</div>` : ""}${s.score ? `<div class="k">Followed a given score</div>` : ""}</div>
@@ -436,6 +445,8 @@ function openTake(nid) {
       <div class="note" id="cvNote">${esc(coverNote())}</div></div>
     ${n.status === "done" ? `<div class="card" id="mvCard"><div class="k">Music video · Powered by MiniMax H3 (clips rendered by the Imagination Studio)</div>${mvHtml(nid)}
       <div class="acts"><button data-mv="propose">Propose storyboards</button></div><div class="note">${esc(mvNote())}</div></div>` : ""}
+    ${s.continue ? `<div class="card"><div class="k">Continuation</div>${esc(s.continue.name)} kept (${esc((n.timings || {}).kept_s || "?")} s), then ACE Music writes ${esc(s.continue.seconds)} s more · prepared in ${esc((n.timings || {}).prepare_s || "?")} s</div>` : ""}
+    ${s.reference_name ? `<div class="card"><div class="k">Sound reference</div>${esc(s.reference_name)} (its loudest 40 s in ACE Music's Reference slot; a hint)</div>` : ""}
     ${(n.request ? `<div class="card"><div class="k">Sent to ACE Music</div><pre>${esc(JSON.stringify(n.request, null, 1))}</pre></div>` : "")}`;
   const foot = [];
   if (n.status === "done") foot.push(`<button data-tp="play">▶ Play</button>`);
@@ -443,6 +454,7 @@ function openTake(nid) {
     const v = n.exports && n.exports["video-square-0-0"];
     foot.push(`<button data-tp="video" data-aspect="1:1" class="primary" title="Cover art + the whole song as an MP4 for Photos and X">⬇ Save video (&lt;5 MB${v ? ", " + (v.bytes / 1e6).toFixed(1) + " MB" : ""})</button><button data-tp="video" data-aspect="9:16">9:16 for stories</button>${((n.timings || {}).audio_s || 0) > 75 ? `<a class="note" href="#" data-tp="video" data-aspect="1:1" data-clip="45" style="align-self:center" title="45 s from the middle of the song, faded in and out">short clip</a>` : ""}${n.cover ? "" : `<button data-cv2="propose" title="No cover yet: the video uses a Ghost title card">Propose covers</button>`}<a class="note" href="/api/projects/${pid}/nodes/${nid}/export.mp3" download style="align-self:center">audio only (MP3${n.exports && n.exports.mp3 ? ", " + (n.exports.mp3.bytes / 1e6).toFixed(1) + " MB" : ""})</a>`);
   }
+  if (n.abc_final || s.score) foot.push(`<button data-tp="midi" type="button" title="The score as a MIDI file (made in the browser by abcjs)">Score as MIDI</button>`);
   if (n.abc_final) foot.push(`<a href="/api/projects/${pid}/nodes/${nid}/score.abc" download><button type="button">Score .abc</button></a>`);
   if (n.status === "done") foot.push(`<button data-tp="score" class="primary">Branch with this score</button><button data-tp="ending">New ending (keep the start)</button><button data-tp="seed">Another performance</button>`);
   if (["queued", "running"].includes(n.status)) foot.push(`<button data-tp="stop">Stop</button>`);
@@ -450,13 +462,64 @@ function openTake(nid) {
   $("#takePanel").showModal();
   const draw = () => { if (window.ABCJS && (n.abc_final || s.score)) { try { window.ABCJS.renderAbc("scoreView", $("#abcEdit").value, { responsive: "resize", scale: 0.8 }); } catch (_) {} } };
   draw(); $("#abcEdit").addEventListener("input", draw);
+  if (n.status === "done") setupWave(nid);
 }
+// waveform, point and region (ideas from SoundBot and Remiqora): redo from a point, save a region, loudness, finishing
+let wave = null, masters = null;
+async function setupWave(nid) {
+  const c = $("#wave"); if (!c) return;
+  if (!masters) masters = await api("/api/mastering");
+  $("#masterSel").innerHTML = Object.entries(masters).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join("");
+  $("#masterSel").value = store.get("gms.master") || "natural";
+  const showWhat = () => { $("#masterWhat").textContent = masters[$("#masterSel").value].what; store.set("gms.master", $("#masterSel").value); };
+  $("#masterSel").onchange = showWhat; showWhat();
+  api(`/api/projects/${pid}/nodes/${nid}/loudness`, undefined).then((l) => { if ($("#loudLine")) $("#loudLine").textContent =
+    `Loudness: ${l.lufs ?? "?"} LUFS integrated · true peak ${l.true_peak_dbtp ?? "?"} dBTP · range ${l.lra_lu ?? "?"} LU (EBU R128)`; }).catch(() => {});
+  const p = await api(`/api/projects/${pid}/nodes/${nid}/peaks`, undefined);
+  wave = { nid, seconds: p.seconds, peaks: p.peaks, a: null, b: null };
+  const paint = () => {
+    const w = c.clientWidth, h = 90, dpr = devicePixelRatio || 1; c.width = w * dpr; c.height = h * dpr;
+    const g = c.getContext("2d"); g.scale(dpr, dpr); g.fillStyle = "#0d0e19"; g.fillRect(0, 0, w, h);
+    if (wave.a !== null && wave.b !== null) { g.fillStyle = "#5cf0ff22"; const x1 = wave.a / wave.seconds * w, x2 = wave.b / wave.seconds * w; g.fillRect(Math.min(x1, x2), 0, Math.abs(x2 - x1), h); }
+    g.fillStyle = "#9b7bff"; const n = wave.peaks.length;
+    wave.peaks.forEach(([lo, hi], i) => { const x = i / n * w; g.fillRect(x, h / 2 - hi * h / 2, Math.max(1, w / n), Math.max(1, (hi - lo) * h / 2)); });
+    if (wave.a !== null) { g.fillStyle = "#ffd27a"; g.fillRect(wave.a / wave.seconds * w - 1, 0, 2, h); }
+    if (wave.b !== null) { g.fillStyle = "#ffd27a"; g.fillRect(wave.b / wave.seconds * w - 1, 0, 2, h); }
+  };
+  const at = (e) => Math.max(0, Math.min(wave.seconds, (e.clientX - c.getBoundingClientRect().left) / c.clientWidth * wave.seconds));
+  let down = null;
+  c.onpointerdown = (e) => { down = at(e); wave.a = down; wave.b = null; c.setPointerCapture(e.pointerId); paint(); };
+  c.onpointermove = (e) => { if (down === null) return; const t = at(e); if (Math.abs(t - down) > wave.seconds / 100) { wave.b = t; paint(); } };
+  c.onpointerup = () => { down = null; if (wave.b !== null && wave.b < wave.a) [wave.a, wave.b] = [wave.b, wave.a]; paint(); waveSel(); };
+  paint(); new ResizeObserver(paint).observe(c);
+}
+function waveSel() {
+  const region = wave.b !== null;
+  $("#waveSel").textContent = region ? `Region ${fmt(wave.a)}–${fmt(wave.b)} (${(wave.b - wave.a).toFixed(1)} s)` : `Point at ${fmt(wave.a)}`;
+  document.querySelector('[data-wv="redo"]').disabled = wave.a === null;
+  document.querySelector('[data-wv="redo"]').textContent = `Redo from ${fmt(wave.a)} (keep the start)`;
+  document.querySelector('[data-wv="regvideo"]').disabled = !region; document.querySelector('[data-wv="regmp3"]').disabled = !region;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-wv]"); if (!b || !$("#takePanel").open) return;
+  const n = view.nodes[selected], k = b.dataset.wv, master = ($("#masterSel") || {}).value || "natural";
+  if (k === "regvideo") { saveVideo(selected, "1:1", b, wave.a, wave.b - wave.a, 0, master); return; }
+  if (k === "regmp3") { location.href = `/api/projects/${pid}/nodes/${selected}/export.mp3?master=${master}&start=${wave.a.toFixed(2)}&length=${(wave.b - wave.a).toFixed(2)}`; return; }
+  $("#takePanel").close();
+  if (k === "redo") {
+    if (selected !== view.ghost) await api(`/api/projects/${pid}/act`, { action: n.taken ? "back" : "pick", payload: { node: selected } }).catch(() => {});
+    act("branch", { kind: "ending", seconds: Math.floor(wave.a), label: `Redo from ${fmt(wave.a)}` });
+  }
+  if (k === "reference") api(`/api/projects/${pid}/reference`, { node: selected }).catch((x) => toast(x.message));
+  if (k === "extend") api(`/api/projects/${pid}/continue`, { node: selected, seconds: 60 }).catch((x) => toast(x.message));
+});
 // "Save as video": an MP4 under 5 MB; on a phone the share sheet offers "Save Video" (Photos), else a download
-async function saveVideo(nid, aspect, button, start = 0, length = 0, clip = 0) {
+async function saveVideo(nid, aspect, button, start = 0, length = 0, clip = 0, master = null) {
+  master = master || store.get("gms.master") || "natural";
   const n = view.nodes[nid], label = button.textContent;
   button.disabled = true; button.textContent = "making the video…";
   try {
-    const url = `/api/projects/${pid}/nodes/${nid}/video.mp4?aspect=${encodeURIComponent(aspect)}&start=${start}&length=${length}${clip ? "&clip=" + clip : ""}`;
+    const url = `/api/projects/${pid}/nodes/${nid}/video.mp4?aspect=${encodeURIComponent(aspect)}&start=${start}&length=${length}${clip ? "&clip=" + clip : ""}&master=${encodeURIComponent(master)}`;
     const r = await fetch(url);
     if (r.status === 409) {
       const d = await r.json();
@@ -544,6 +607,12 @@ $("#takeFoot").addEventListener("click", async (e) => {
   const n = view.nodes[selected], k = b.dataset.tp;
   if (k === "play") { playNode(selected); return; }
   if (k === "video") { e.preventDefault(); saveVideo(selected, b.dataset.aspect, b, 0, 0, +(b.dataset.clip || 0)); return; }
+  if (k === "midi") {
+    try { const abc = $("#abcEdit").value; const data = window.ABCJS.synth.getMidiFile(abc, { midiOutputType: "encoded" });
+      const a = document.createElement("a"); a.href = Array.isArray(data) ? data[0] : data; a.download = `ghost-music-${selected}.mid`; document.body.append(a); a.click(); a.remove(); }
+    catch (x) { toast("Could not turn the score into MIDI: " + x.message); }
+    return;
+  }
   $("#takePanel").close();
   if (selected !== view.ghost && k !== "stop") { await api(`/api/projects/${pid}/act`, { action: n.taken ? "back" : "pick", payload: { node: selected } }).catch((x) => toast(x.message)); }
   if (k === "score") act("branch", { kind: "score", label: "Edited score", score: $("#abcEdit").value });
@@ -551,6 +620,74 @@ $("#takeFoot").addEventListener("click", async (e) => {
   if (k === "seed") act("branch", { kind: "seed" });
   if (k === "stop") api(`/api/projects/${pid}/stop`, { node: selected }).catch((x) => toast(x.message));
 });
+
+// ---------------------------------------------------------------- compare up to four takes (an idea from Remiqora)
+const cmpN = { ids: [], audios: [], on: 0, star: null, timer: null };
+window.__gmsCompare = cmpN;  // read by the end-to-end test
+function cmpCandidates() {
+  const done = (id) => view.nodes[id] && view.nodes[id].status === "done" && view.nodes[id].files && view.nodes[id].files.mp3;
+  let ids = (view.ahead || []).filter(done);
+  const g = view.nodes[view.ghost];
+  if (ids.length < 2 && g && g.parent) ids = view.nodes[g.parent].children.filter(done);
+  return ids.slice(-4);
+}
+function cmpPaint() {
+  $("#cmpTiles").innerHTML = cmpN.ids.map((id, i) => { const n = view.nodes[id];
+    return `<div class="cmp-tile ${i === cmpN.on ? "on" : ""}" data-ci="${i}"><button class="star ${cmpN.star === id || n.favourite ? "on" : ""}" data-cs="${id}" title="Best take">★</button>
+      <div class="num">${i + 1}</div><div><b>${esc(n.letter)}</b> · ${esc(n.label)}</div><div class="note">${esc(n.change)}${n.plan ? ` · ${esc(n.plan.bpm)} BPM ${esc(n.plan.keyscale)}` : ""}</div></div>`; }).join("");
+}
+function cmpSwitch(i) {
+  if (i < 0 || i >= cmpN.audios.length) return;
+  const from = cmpN.audios[cmpN.on], to = cmpN.audios[i];
+  if (to.duration) to.currentTime = Math.min(from.currentTime, to.duration - 0.05);
+  cmpN.audios.forEach((a, k) => { a.muted = k !== i; });
+  cmpN.on = i; cmpPaint();
+}
+function cmpStop() { cmpN.audios.forEach((a) => a.pause()); clearInterval(cmpN.timer); $("#cmpPlay").textContent = "▶ Play"; }
+$("#cmpBtn").onclick = () => {
+  if (!view) return;
+  const ids = cmpCandidates();
+  if (ids.length < 2) { toast("Compare needs at least two finished takes in the same round."); return; }
+  stopAll(); cmpN.ids = ids; cmpN.on = 0; cmpN.star = null;
+  cmpN.audios = ids.map((id) => { const a = new Audio(takeUrl(id)); a.preload = "auto"; return a; });
+  cmpN.audios.forEach((a, k) => { a.muted = k !== 0; });
+  $("#cmpNote").textContent = ""; cmpPaint(); $("#cmpPanel").showModal();
+};
+$("#cmpPlay").onclick = () => {
+  if (cmpN.audios[0] && !cmpN.audios[0].paused) { cmpStop(); return; }
+  const t = cmpN.audios[cmpN.on].currentTime; cmpN.audios.forEach((a) => { a.currentTime = Math.min(t, a.duration || t); a.play().catch(() => {}); });
+  $("#cmpPlay").textContent = "❚❚ Pause";
+  cmpN.timer = setInterval(() => { const a = cmpN.audios[cmpN.on]; if (a && a.duration) { $("#cmpSeek").value = Math.round(a.currentTime / a.duration * 1000); $("#cmpTime").textContent = `${fmt(a.currentTime)} / ${fmt(a.duration)}`;
+    for (const b of cmpN.audios) if (b !== a && Math.abs(b.currentTime - a.currentTime) > 0.25 && b.duration > a.currentTime) b.currentTime = a.currentTime; } }, 400);
+};
+$("#cmpSeek").oninput = () => { const a = cmpN.audios[cmpN.on]; if (a.duration) { const t = $("#cmpSeek").value / 1000 * a.duration; cmpN.audios.forEach((b) => { b.currentTime = Math.min(t, b.duration || t); }); } };
+$("#cmpTiles").addEventListener("click", (e) => {
+  const st = e.target.closest("[data-cs]"); if (st) { cmpN.star = st.dataset.cs; api(`/api/projects/${pid}/mark`, { node: st.dataset.cs, favourite: true }).catch(() => {}); cmpPaint(); return; }
+  const t = e.target.closest("[data-ci]"); if (t) cmpSwitch(+t.dataset.ci);
+});
+document.addEventListener("keydown", (e) => {
+  if (!$("#cmpPanel").open || /input|textarea|select/i.test(e.target.tagName)) return;
+  if (["1", "2", "3", "4"].includes(e.key)) { e.preventDefault(); cmpSwitch(+e.key - 1); }
+  if (e.key === " ") { e.preventDefault(); $("#cmpPlay").click(); }
+});
+$("#cmpPanel").addEventListener("close", cmpStop);
+$("#cmpKeep").onclick = async () => {
+  if (!cmpN.star) { $("#cmpNote").textContent = "Star the best take first."; return; }
+  let hidden = 0;
+  for (const id of cmpN.ids) if (id !== cmpN.star && !view.active.includes(id)) { try { await api(`/api/projects/${pid}/mark`, { node: id, hidden: true }); hidden++; } catch (_) {} }
+  $("#cmpNote").textContent = `Kept ${view.nodes[cmpN.star].letter}; ${hidden} hidden (Show brings them back).`;
+};
+
+// ---------------------------------------------------------------- name the song (an idea from Remiqora: the hook, or the Ghost's ideas)
+$("#titleBtn").onclick = async () => {
+  if (!pid) { toast("Start a song first."); return; }
+  thinking(true, "thinking of names…");
+  let d; try { d = await api(`/api/projects/${pid}/title`, { suggest: true }); } catch (e) { thinking(false); toast(e.message); return; } thinking(false);
+  const choice = window.prompt(`Name the song${d.hook ? ` (its hook: “${d.hook}”)` : ""}. Ideas:\n` + d.ideas.map((t, i) => `${i + 1}. ${t}`).join("\n") + "\n\nType a number or your own title:", d.ideas[0] || "");
+  if (!choice) return;
+  const title = /^\d$/.test(choice.trim()) ? d.ideas[+choice.trim() - 1] : choice;
+  if (title) { await api(`/api/projects/${pid}/title`, { title }); toast(`Named “${title}”.`); }
+};
 
 // ---------------------------------------------------------------- uploads (button and drag-drop)
 async function upload(file) {

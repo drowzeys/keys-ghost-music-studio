@@ -39,6 +39,8 @@ from . import catalog, credits
 from .ace import Ace, AceError
 from .agent import Agent
 from .brain import Brain
+from .audioin import AudioIn
+from . import mastering
 from .covers import ASPECTS, Covers, Images, embed
 from .videoexport import TooLong, make_video
 from .live import ACE_PAUSE, Jams, LiveSession, Magenta, MRTGate, send_to_song
@@ -73,6 +75,8 @@ def build() -> FastAPI:
     agent.jams = jams
     live = LiveSession(studio, gate, magenta)
     images = Images(studio, covers)
+    audioin = AudioIn(studio, covers)
+    agent.audioin = audioin
     mv = MusicVideos(studio, brain if brain.mode != "off" else None)
     app.state.studio, app.state.agent, app.state.brain, app.state.voice = studio, agent, brain, voice
 
@@ -129,7 +133,7 @@ def build() -> FastAPI:
             info = {"readiness": "down", "error": str(error)}
         return {"ace": {k: info.get(k) for k in ("readiness", "busy", "lm_backend", "audio_backend", "flash_precision", "queued",
                                                   "running", "error")},
-                "brain": await brain.state(), "voice": await voice.state(), "covers": covers.available(), "jam": jams.available(), "music_video": mv.state}
+                "brain": await brain.state(), "voice": await voice.state(), "covers": covers.available(), "jam": jams.available(), "music_video": mv.state, "audio_in": audioin.available()}
 
     @app.get("/api/catalog")
     def get_catalog():
@@ -216,7 +220,8 @@ def build() -> FastAPI:
     @app.post("/api/projects/{pid}/brief")
     async def brief(pid: str, request: Request):
         body = await body_of(request)
-        allowed = {k: body[k] for k in ("style", "instruments", "lyrics", "instrumental", "free", "structure", "title", "abc")
+        allowed = {k: body[k] for k in ("style", "instruments", "lyrics", "instrumental", "free", "structure", "title", "abc",
+                                        "reference_tokens", "reference_name")
                    if k in body}
         try:
             return {"brief": studio.update_brief(pid, **allowed)}
@@ -297,8 +302,9 @@ def build() -> FastAPI:
         return FileResponse(path, media_type="image/png") if path.is_file() else bad(TreeError("not rendered"), 404)
 
     @app.get("/api/projects/{pid}/nodes/{nid}/export.{fmt}")
-    async def export(pid: str, nid: str, fmt: str):
-        """The take as MP3 or FLAC with its chosen cover embedded (FLAC fetched from ACE Music, 48 kHz)."""
+    async def export(pid: str, nid: str, fmt: str, master: str = "natural", start: float = 0.0, length: float = 0.0):
+        """The take as MP3 or FLAC with its chosen cover embedded (FLAC fetched from ACE Music, 48 kHz), through a mastering
+        preset (gms/mastering.py), optionally only a region (start/length seconds)."""
         if fmt not in ("mp3", "flac"):
             return bad(TreeError("mp3 or flac"), 404)
         try:
@@ -320,7 +326,9 @@ def build() -> FastAPI:
         title = one["spec"].get("title") or tree.data["brief"].get("title") or tree.data["title"]
         out = folder / f"export.{fmt}"
         try:
+            src = await asyncio.to_thread(prepared_audio, folder, src, master, start, length)
             info = await asyncio.to_thread(embed, src, covers.cover_path(pid, nid), out, title)
+            info.update(master=master, region=[start, length] if length else None)
         except Exception as error:  # noqa: BLE001
             return bad(RuntimeError(f"could not write the file: {error}"), 500)
         one.setdefault("exports", {})[fmt] = info
@@ -330,7 +338,7 @@ def build() -> FastAPI:
 
     @app.get("/api/projects/{pid}/nodes/{nid}/video.mp4")
     async def video(pid: str, nid: str, aspect: str = "1:1", start: float = 0.0, length: float = 0.0, zoom: bool = True,
-                    clip: float = 0.0):
+                    clip: float = 0.0, master: str = "natural"):
         """"Save as video": the take over its cover (or a Ghost title card), H.264/AAC, under 5 MB, for a phone's Photos."""
         try:
             tree = studio.store.load(pid)
@@ -341,13 +349,15 @@ def build() -> FastAPI:
         src = folder / "take.flac" if (folder / "take.flac").is_file() else folder / "take.mp3"
         if not src.is_file():
             return bad(TreeError("not made yet"), 404)
+        if master != "natural":
+            src = await asyncio.to_thread(prepared_audio, folder, src, master, 0.0, 0.0)
         title = one["spec"].get("title") or tree.data["brief"].get("title") or tree.data["title"]
         if clip > 0:  # a short clip to share (e.g. the chorus): ``clip`` seconds from the song's middle, faded in and out
             from .videoexport import seconds_of
             total = await asyncio.to_thread(seconds_of, src)
             length = min(float(clip), total)
             start = max(0.0, (total - length) / 2)
-        tag = f"{'square' if aspect == '1:1' else 'story'}-{int(start)}-{int(length)}"
+        tag = f"{'square' if aspect == '1:1' else 'story'}-{int(start)}-{int(length)}-{master}"
         out = folder / f"video-{tag}.mp4"
         try:
             info = await asyncio.to_thread(make_video, src, covers.cover_path(pid, nid), out, title,
@@ -404,6 +414,108 @@ def build() -> FastAPI:
         title = tree.get(nid)["spec"].get("title") or tree.data["brief"].get("title") or tree.data["title"]
         safe = "".join(ch for ch in title if ch.isalnum() or ch in " -_")[:60].strip() or "ghost-music"
         return FileResponse(path, media_type="video/mp4", filename=f"{safe} (music video).mp4")
+
+    # ----- finishing: loudness, mastering presets, waveform peaks, titles (ideas from SoundBot and Remiqora) -----
+
+    @app.get("/api/mastering")
+    def mastering_presets():
+        return {k: {"label": v["label"], "what": v["what"]} for k, v in mastering.PRESETS.items()}
+
+    def take_audio(pid: str, nid: str) -> Path:
+        folder = studio.store.node_folder(pid, nid)
+        src = folder / "take.flac" if (folder / "take.flac").is_file() else folder / "take.mp3"
+        if not src.is_file():
+            raise TreeError("not made yet")
+        return src
+
+    @app.get("/api/projects/{pid}/nodes/{nid}/peaks")
+    async def take_peaks(pid: str, nid: str):
+        try:
+            src = take_audio(pid, nid)
+        except TreeError as error:
+            return bad(error, 404)
+        cache = src.parent / "peaks.json"
+        if not cache.is_file() or cache.stat().st_mtime < src.stat().st_mtime:
+            cache.write_text(json.dumps(await asyncio.to_thread(mastering.peaks, src)))
+        return Response(cache.read_text(), media_type="application/json")
+
+    @app.get("/api/projects/{pid}/nodes/{nid}/loudness")
+    async def take_loudness(pid: str, nid: str):
+        try:
+            tree = studio.store.load(pid)
+            one = tree.get(nid)
+            src = take_audio(pid, nid)
+        except TreeError as error:
+            return bad(error, 404)
+        if not one.get("loudness"):
+            one["loudness"] = await asyncio.to_thread(mastering.loudness, src)
+            studio.save(tree)
+        return one["loudness"]
+
+    @app.post("/api/projects/{pid}/title")
+    async def song_title(pid: str, request: Request):
+        """{"suggest": true}: the hook (the line that comes back most) and the Ghost's ideas; {"title"}: name the song."""
+        body = await body_of(request)
+        try:
+            tree = studio.store.load(pid)
+        except TreeError as error:
+            return bad(error, 404)
+        if body.get("title"):
+            title = " ".join(str(body["title"]).split())[:80]
+            tree.data["title"] = title
+            tree.data["brief"]["title"] = title
+            studio.save(tree)
+            return {"title": title}
+        at = tree.get(tree.ghost)
+        lyrics = (at["spec"] if at["parent"] else tree.data["brief"]).get("lyrics") or ""
+        lines = [l.strip(" ,.!?") for l in lyrics.splitlines() if l.strip() and not l.strip().startswith("[")]
+        counts = {}
+        for l in lines:
+            counts[l] = counts.get(l, 0) + 1
+        hook = max(counts, key=lambda l: (counts[l], -abs(len(l.split()) - 4)), default="")
+        ideas = [hook] if hook and counts.get(hook, 0) > 1 else []
+        if brain.mode != "off":
+            got = await brain.ask_json("You name songs. Original titles only, never an existing song's title. Reply with JSON only.",
+                                       f"Idea: {tree.data['idea']}\nLyrics:\n{lyrics[:1200]}\nSuggest three short song titles (one to five "
+                                       "words). Reply as JSON: {\"titles\": [\"...\"]}", 200, 0.9)
+            if isinstance(got, dict):
+                ideas += [str(t)[:60] for t in got.get("titles") or [] if str(t).strip()][:3]
+        return {"ideas": list(dict.fromkeys(i for i in ideas if i)), "hook": hook if counts.get(hook, 0) > 1 else None}
+
+    # ----- real audio into ACE Music (HoppouAI's tokenizer and latent encoder): a sound reference, continuations -----
+
+    @app.post("/api/projects/{pid}/reference")
+    async def set_reference(pid: str, request: Request):
+        """{"upload"} or {"node"} (a take of this song) as the sound reference of the next takes; {"clear": true} removes it."""
+        body = await body_of(request)
+        try:
+            if body.get("clear"):
+                studio.update_brief(pid, reference_tokens="", reference_name="")
+                return {"ok": True}
+            uid, nid = body.get("upload"), body.get("node")
+            text = await audioin.reference(uid=uid, pid=pid if nid else None, nid=nid)
+            name = studio.inputs.info(uid)["name"] if uid else f"take {studio.store.load(pid).get(nid).get('letter')}"
+            studio.update_brief(pid, reference_tokens=text, reference_name=name)
+            agent.post(pid, "ghost", f"{name} is now the sound reference: its loudest 40 seconds go into ACE Music's Reference "
+                                     "slot, so the next takes lean toward its sound (instruments, feel). It's a hint, not a copy.",
+                       mood="excited")
+            return {"ok": True, "tokens": len(text) // 9}
+        except (TreeError, KeyError) as error:
+            return bad(TreeError(str(error)), 409)
+
+    @app.post("/api/projects/{pid}/continue")
+    async def continue_recording(pid: str, request: Request):
+        """{"upload"} or {"node"} (a take of this song), {"seconds"}: the recording, then ACE Music continuing it."""
+        body = await body_of(request)
+        try:
+            one = await audioin.continue_recording(pid, uid=body.get("upload"), src_pid=pid if body.get("node") else None,
+                                                   src_nid=body.get("node"), seconds=max(10.0, min(240.0, float(body.get("seconds") or 60))))
+        except (TreeError, KeyError) as error:
+            return bad(TreeError(str(error)), 409)
+        agent.post(pid, "ghost", f"Continuing {one['spec']['continue']['name']} by {one['spec']['continue']['seconds']:.0f} s: I read it "
+                                 "into ACE Music's own tokens and sound, then let ACE carry on from its end. The join can be "
+                                 "audible: the bridge into ACE is a community model.", mood="excited")
+        return {"node": one}
 
     # ----- the Ming tab: images without a song, and the gallery of every image -----
 
@@ -617,6 +729,18 @@ def build() -> FastAPI:
     return app
 
 
+def prepared_audio(folder: Path, src: Path, master: str, start: float, length: float) -> Path:
+    """The take through a mastering preset and/or cut to a region, cached in its folder (the FLAC master is never changed)."""
+    out = mastering.master(src, folder / f"master-{master}.wav", master) if master in mastering.PRESETS else src
+    if length and length > 0:
+        import subprocess as _sp
+        cut = folder / f"region-{master}-{int(start * 10)}-{int(length * 10)}.wav"
+        _sp.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{max(0.0, start):.2f}", "-t", f"{length:.2f}", "-i", str(out),
+                 "-af", f"afade=t=in:d=0.3,afade=t=out:st={max(0.0, length - 0.8):.2f}:d=0.8", str(cut)], capture_output=True, timeout=300, check=True)
+        out = cut
+    return out
+
+
 def upload_line(info: dict) -> str:
     if info["kind"] == "midi":
         return (f"{info['name']} became a score: {info['bars']} bars, {info['ace_key']}, {info['bpm']} BPM, "
@@ -628,16 +752,19 @@ def upload_line(info: dict) -> str:
         bits.append(f"maybe {info['key_estimate']}")
     src = " (the sound of the video)" if info.get("extracted_from_video") else ""
     return (f"I've got {info['name']}{src}: {', '.join(bits)} (estimates). I can make a cover of it (SheetSage2 writes down its "
-            "melody and chords, ACE Music plays them in your style), or just match its tempo, key and length. ACE Music can't "
-            "continue a recording itself.")
+            "melody and chords, ACE Music plays them in your style), continue it (a community encoder reads it into ACE Music's "
+            "own tokens and sound, then ACE carries on from its end), use it as a sound reference for new takes, or just match "
+            "its tempo, key and length.")
 
 
 def upload_actions(info: dict) -> list[dict]:
     from .agent import act
     if info["kind"] == "midi":
         return [act("Use it as the melody", "upload:use", upload=info["id"], how="score")]
-    return [act("Match its tempo, key and length", "upload:use", upload=info["id"], how="values"),
-            act("Make a cover of it", "upload:use", upload=info["id"], how="cover")]
+    return [act("Make a cover of it", "upload:use", upload=info["id"], how="cover"),
+            act("Continue it (+1 min)", "upload:use", upload=info["id"], how="continue"),
+            act("Use as sound reference", "upload:use", upload=info["id"], how="reference"),
+            act("Match its tempo, key and length", "upload:use", upload=info["id"], how="values")]
 
 
 app = build()

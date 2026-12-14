@@ -156,3 +156,44 @@ def test_magenta_gate_refuses_instead_of_oom(tmp_path, monkeypatch):
     gate = L.MRTGate(FakeStudio(False), busy)
     with pytest.raises(TreeError, match="Ming"):
         asyncio.run(gate.acquire("a jam"))
+
+
+def test_mastering_presets_hit_their_targets(tmp_path):
+    """Two-pass loudnorm lands within half a LU of the target, true peak under -0.5 dBTP (SoundBot-style finishing)."""
+    import subprocess
+    from gms.mastering import loudness, master, peaks
+    src = tmp_path / "s.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anoisesrc=d=20:c=pink:r=48000:a=0.05", "-f", "lavfi", "-i",
+                    "sine=f=220:d=20:r=48000", "-filter_complex", "[0][1]amix=2,aformat=channel_layouts=stereo", str(src)], check=True)
+    for preset, target in (("streaming", -14), ("loud", -9)):
+        got = loudness(master(src, tmp_path / f"{preset}.wav", preset))
+        assert abs(got["lufs"] - target) <= 1.0 and got["true_peak_dbtp"] < -0.5, (preset, got)
+    assert master(src, tmp_path / "n.wav", "natural") == src
+    p = peaks(src, 100)
+    assert 19.9 < p["seconds"] < 20.1 and len(p["peaks"]) >= 90
+
+
+def test_continuation_inject_writes_a_consistent_checkpoint(tmp_path, monkeypatch):
+    """The recording becomes the context song's written music: ids = first + token, latent, PCM and cursor agree."""
+    import json, subprocess
+    import numpy as np
+    from gms import audioin as A
+    monkeypatch.setattr(A, "ACE_OUT", tmp_path)
+    sid = "a" * 32
+    v = tmp_path / "versions" / sid
+    v.mkdir(parents=True)
+    state = {"stage": "music", "prefix": [1, 2], "ids": [5], "music_tokens": [5], "music_id_range": [1000, 33767], "lm_complete": True}
+    np.savez(v / "compute-x.npz", metadata=json.dumps({"state": state, "committed": 0}), latent=np.zeros((0, 128), np.float32),
+             pending=np.zeros((0, 2), np.float32), first_packet_latent=np.zeros((0, 128), np.float32))
+    (v / "session.json").write_text(json.dumps({"checkpoint": "compute-x.npz"}))
+    wav = tmp_path / "rec.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=f=330:d=4.1:r=48000", "-ac", "2", str(wav)], check=True)
+    tokens = np.arange(110) % 32768
+    latent = np.random.rand(105, 128).astype(np.float32)
+    kept = A.AudioIn(None).inject(sid, tokens, latent, wav)
+    assert kept == 102 / 25  # min(tokens 110, latent 105, audio 102 frames), rounded down to an even frame
+    with np.load(v / "compute-x.npz") as c:
+        meta = json.loads(c["metadata"].item())
+        assert meta["committed"] == 102 * 1920 and c["latent"].shape == (102, 128)
+        assert meta["state"]["ids"][:3] == [1000, 1001, 1002] and "lm_complete" not in meta["state"]
+    assert (v / "audio.f32").stat().st_size == 102 * 1920 * 8

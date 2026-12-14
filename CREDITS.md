@@ -67,6 +67,25 @@ Ghost proposing, the person picking, roads not taken kept and dimmed, any node w
   disk, not used yet: it ships for TensorRT-LLM on B300/GB300, and a Diffusers development environment for it does not
   fit on the internal disk now.
 
+## Real audio into ACE Music (sound reference, continuing a recording)
+
+- **ACE Music v1 Flash Audio Tokenizer** and **ACE Music v1 Flash Latent Encoder** by **HoppouAI**: community Model
+  Derivatives of ACE Music v1 Flash under the ACE Music v1 Flash Community License, shared for research, learning and
+  personal projects (not commercial), not affiliated with ACE Music. `workers/ace_audio.py` imports their own code
+  (`wannabe_tokenizer`, `flash_encode.py`) from the downloaded folders at run time; nothing of theirs is copied here.
+- **WannabeTokenizer V3** by **ManyOtherFunctions** (the tokenizer's base and inference code; weights under their upstream
+  licences, the YuE2 side CC BY-NC 4.0) and the **YuE2 VAE** by **m-a-p** (CC BY-NC 4.0, non-commercial).
+- `patches/ace-reference-slot.patch`: a small local change to ACE Music's Apache-2.0 code so its prompt's Reference slot
+  takes music tokens instead of always `none` (`scripts/apply_ace_patches.sh` applies it).
+
+## Ideas borrowed (reimplemented, no code copied)
+
+- **Remiqora** by Nikolay Cherkashin (inikolax), MIT: comparing up to four takes with keys 1–4 and keeping the best,
+  redoing a take from a point, naming a song by its hook, notes as MIDI, the Reference slot for covers.
+- **SoundBot** by Huckrick, GPL-3.0-or-later: EBU R128 loudness (LUFS, true peak, LRA) beside the waveform, region
+  selection and export, finishing presets (normalise, EQ, compressor, limiter). SoundBot's code is GPL and is not used;
+  these are written from scratch on FFmpeg.
+
 ## Libraries
 
 FastAPI, Uvicorn (BSD-3-Clause), HTTPX (BSD-3-Clause), NumPy (BSD-3-Clause), mido (MIT) for MIDI uploads, FFmpeg

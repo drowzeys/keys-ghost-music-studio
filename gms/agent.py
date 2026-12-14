@@ -281,6 +281,8 @@ class Agent:
         bits.append("instrumental" if b.get("instrumental") else ("your lyrics" if b.get("lyrics_mode") == "own" else "lyrics ready"))
         if b.get("score"):
             bits.append("following your uploaded score")
+        if b.get("reference_name"):
+            bits.append(f"sound reference: {b['reference_name']}")
         return "; ".join(bits)
 
     def ready(self, pid: str, lead: str = "") -> dict:
@@ -405,6 +407,22 @@ class Agent:
             return self.post(pid, "ghost", f"Matched: about {style.get('bpm')} BPM, {style.get('keyscale')}, "
                                            f"{style.get('duration')} s. These are estimates from the audio, so check them in the "
                                            "style panel. I can't hear the recording itself, so tell me its style in words.")
+        if how in ("reference", "continue"):
+            audioin = getattr(self, "audioin", None)
+            if info["kind"] == "midi" or audioin is None:
+                raise TreeError("only a recording can be a sound reference or be continued")
+            if how == "reference":
+                self.post(pid, "you", f"Use {info['name']} as the sound reference")
+                text = await audioin.reference(uid=uid)
+                self.studio.update_brief(pid, reference_tokens=text, reference_name=info["name"], inputs=inputs)
+                return self.post(pid, "ghost", f"{info['name']} is the sound reference now: its loudest 40 seconds, read into ACE Music's "
+                                               "own music tokens, go into the Reference slot of every next take. It nudges the sound "
+                                               "(instruments, feel); your style words still lead.", mood="excited")
+            self.post(pid, "you", f"Continue {info['name']}")
+            one = await audioin.continue_recording(pid, uid=uid, seconds=60)
+            return self.post(pid, "ghost", f"Continuing {info['name']} by a minute: ACE Music gets the recording as the part already "
+                                           "written and carries on from its end. The join may be audible: the way in is a community model.",
+                             [act(f"Pick {one['letter']}", "pick", node=one["id"])], mood="excited")
         if how == "cover":
             if info["kind"] == "midi":
                 return await self.use_upload(pid, uid, "score")
@@ -432,11 +450,20 @@ class Agent:
             style.pop("bpm", None)
             style.pop("keyscale", None)  # the score's own tempo and key go into the plan
             self.studio.update_brief(pid, score=info["abc"], inputs=inputs, style=style, cover_of=uid)
+            ref_note = ""
+            audioin = getattr(self, "audioin", None)
+            if audioin is not None and audioin.available()["ok"]:
+                try:  # HoppouAI: the recording's tokens in the Reference slot beside the score make covers much closer
+                    text = await audioin.reference(uid=uid)
+                    self.studio.update_brief(pid, reference_tokens=text, reference_name=info["name"])
+                    ref_note = " Its sound also goes into ACE Music's Reference slot (its loudest 40 s), which keeps the cover closer to it."
+                except TreeError:
+                    pass
             bars = (info["abc"] or "").count("|")
             return self.post(pid, "ghost", f"Got it: SheetSage2 transcribed {info['name']} into a score (about {bars} bars, "
                                            f"{info.get('transcribe_s', 0):.0f} s). The cover will follow its melody and chords for "
                                            f"{style.get('duration')} s; the style, voice and instruments come from your brief. "
-                                           "Check the transcription by ear: its mistakes carry into the cover.",
+                                           "Check the transcription by ear: its mistakes carry into the cover." + ref_note,
                              cards=[{"kind": "lyrics", "text": (info["abc"] or "")[:1500], "label": "the transcribed score (ABC)"}],
                              mood="excited")
         raise TreeError(f"no use {how!r}")

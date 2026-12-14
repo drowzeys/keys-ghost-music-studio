@@ -35,6 +35,23 @@ CREDITS = [
     {"name": "MiniMax-H3-NVFP4", "by": "NVIDIA (ModelOpt quantization of MiniMax H3)", "url": "https://huggingface.co/nvidia/MiniMax-H3-NVFP4",
      "what": "downloaded for the music videos; not used yet (it targets TensorRT-LLM on B300/GB300)",
      "licence": "NVIDIA Open Model Agreement, plus the MiniMax H3 Community License"},
+    {"name": "ACE Music v1 Flash Audio Tokenizer and Latent Encoder", "by": "HoppouAI",
+     "url": "https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-Latent-Encoder",
+     "what": "real audio into ACE Music's own music tokens (a sound reference in the Reference slot) and latent (continuing "
+             "a recording); community models, not by ACE Music; their scripts are imported at run time, not copied",
+     "licence": "ACE Music v1 Flash Community License (Model Derivatives): research, learning and personal use, not commercial"},
+    {"name": "WannabeTokenizer V3", "by": "ManyOtherFunctions", "url": "https://huggingface.co/ManyOtherFunctions/Yue2-WannabeTokenizer",
+     "what": "the inference code and base of the Flash Audio Tokenizer", "licence": "weights under their upstream licences (YuE2 side CC BY-NC 4.0)"},
+    {"name": "YuE2 VAE", "by": "m-a-p (Multimodal Art Projection)", "url": "https://huggingface.co/m-a-p/YuE2-Vae",
+     "what": "the encoder in front of the Flash Latent Encoder's translator", "licence": "CC BY-NC 4.0 (non-commercial)"},
+    {"name": "Remiqora (ideas)", "by": "Nikolay Cherkashin (inikolax)", "url": "https://github.com/inikolax/remiqora",
+     "what": "ideas reimplemented here: compare up to four takes with keys 1-4 and keep the best, regenerate from a point, "
+             "name a song by its hook, notes as MIDI, the audio Reference slot for covers (no code copied)",
+     "licence": "MIT"},
+    {"name": "SoundBot (ideas)", "by": "Huckrick", "url": "https://github.com/Huckrick/SoundBot",
+     "what": "ideas reimplemented here with FFmpeg: EBU R128 loudness (LUFS, true peak, LRA) beside the waveform, region "
+             "selection and export, finishing presets (normalise, EQ, compressor, limiter) (no code copied)",
+     "licence": "GPL-3.0-or-later (its code is not used)"},
     {"name": "Kokoro-82M", "by": "hexgrad", "url": "https://huggingface.co/hexgrad/Kokoro-82M", "what": "the Ghost's voice",
      "licence": "Apache-2.0"},
     {"name": "faster-whisper + Whisper small", "by": "SYSTRAN; OpenAI", "url": "https://github.com/SYSTRAN/faster-whisper",

@@ -49,6 +49,8 @@
       <button data-panel="instruments" type="button">Instruments</button>
       <button data-panel="lyrics" type="button">Lyrics</button>
       <button id="uploadBtn" type="button">Upload audio / MIDI</button>
+      <button id="cmpBtn" type="button" title="Play up to four takes in sync and switch with keys 1–4">Compare</button>
+      <button id="titleBtn" type="button" title="Name the song: its hook, or the Ghost's ideas">Name it</button>
       <button id="liveBtn" type="button" title="Play live with Magenta RealTime: keys or a MIDI keyboard steer the music as it plays">Live</button>
       <button id="jamBtn" type="button" title="Magenta RealTime: a jam steered by a style (offline on this machine)">Magenta jam</button>
       <button id="voiceBtn" type="button" title="The Ghost speaks its lines">Voice off</button>
@@ -167,6 +169,12 @@
 </dialog>
 
 
+
+<dialog id="cmpPanel"><div class="head"><h3>Compare takes</h3><span class="note">keys 1–4 switch at the same moment · Space plays</span><button data-close type="button">✕</button></div>
+  <div class="body"><div id="cmpTiles" class="cmp-tiles"></div>
+    <div class="acts" style="margin-top:10px"><button id="cmpPlay" type="button" class="primary">▶ Play</button><input id="cmpSeek" type="range" min="0" max="1000" value="0" style="flex:1"><span id="cmpTime" class="note">0:00</span></div>
+    <div class="acts"><button id="cmpKeep" type="button" title="Hides the others in the tree (nothing is deleted; Show brings them back)">Keep the starred, hide the others</button><span class="note" id="cmpNote"></span></div></div>
+</dialog>
 
 <dialog id="imgPanel"><div class="head"><h3>Image</h3><button data-close type="button">✕</button></div>
   <div class="body" id="imgPanelBody"></div><div class="foot" id="imgPanelFoot"></div>

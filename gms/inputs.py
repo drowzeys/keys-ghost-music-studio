@@ -10,7 +10,8 @@ What each becomes, and what ACE Music can really do with it:
   cover of an audio song only through a score transcribed by SheetSage2, which it does not ship (its weights are
   CC BY-NC 4.0 and gated); when SheetSage2 is set up in the ACE service (``GET /api/cover`` ready) the upload can be
   covered, otherwise the page says so. Without it, an audio upload can still set a take's length, tempo and key, and be
-  played beside the takes for comparison. ACE Music cannot continue or extend an uploaded recording: its retake keeps
+  played beside the takes for comparison. Continuing a recording and using it as a sound reference go through HoppouAI's
+  community tokenizer and latent encoder (gms/audioin.py); ACE Music's own retake keeps
   the beginning of one of its own songs (it needs that song's music tokens).
 """
 
@@ -350,7 +351,8 @@ class Inputs:
                                    ": its length, and estimated tempo and key, can set a take's plan")
                 info["uses"] = ["cover (SheetSage2 transcribes it into a score ACE Music follows)",
                                 "reference values (length, tempo, key)"]
-                info["limits"] = ("ACE Music cannot continue or extend an uploaded recording; a cover follows a SheetSage2 "
+                info["limits"] = ("continuing it and using it as a sound reference go through HoppouAI's community encoder "
+                                  "(approximate: the join can be audible); a cover follows a SheetSage2 "
                                   "transcription of it, whose mistakes carry over")
         except InputError:
             shutil.rmtree(folder, ignore_errors=True)
