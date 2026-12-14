@@ -406,7 +406,38 @@ class Agent:
             self.post(pid, "you", f"Match {info['name']}'s tempo, key and length")
             return self.post(pid, "ghost", f"Matched: about {style.get('bpm')} BPM, {style.get('keyscale')}, "
                                            f"{style.get('duration')} s. These are estimates from the audio, so check them in the "
-                                           "style panel. I can't hear the recording itself, so tell me its style in words.")
+                                           "style panel. To fill in its style too, I can listen to it (Describe it).",
+                             [act("Describe it (the Ghost listens)", "upload:use", upload=uid, how="listen")])
+        if how == "listen":
+            listener = getattr(self, "listener", None)
+            if info["kind"] == "midi" or listener is None:
+                raise TreeError("only a recording can be listened to")
+            self.post(pid, "you", f"Listen to {info['name']} and describe it")
+            self.post(pid, "ghost", f"Listening to {info['name']}…", mood="thinking")
+            folder = self.studio.inputs.folder(uid)
+            src = folder / "audio.wav" if (folder / "audio.wav").is_file() else folder / "audio.mp3"
+            heard = await listener.hear(src, folder)
+            got = await listener.brief_from(heard, info.get("bpm_estimate"))
+            style = dict(b.get("style") or {})
+            if info.get("bpm_estimate") and not style.get("bpm"):
+                style["bpm"] = info["bpm_estimate"]
+            if info.get("key_estimate") and not style.get("keyscale"):
+                style["keyscale"] = info["key_estimate"]
+            self.studio.update_brief(pid, style=style, inputs=inputs)
+            listener.apply(pid, got)
+            s = got["style"]
+            said = ", ".join(x for x in [", ".join(v for v in [s.get("genre"), s.get("subgenre")] if v), s.get("vocal"), s.get("mood")] if x)
+            notes = [f"{x['name']}: {x['note']}" for x in got["sections"] if x.get("note")]
+            cards = [{"kind": "notes", "notes": [f"Heard ({heard['model']}, {heard['seconds']:.0f} s): " + heard["text"][:900]]},
+                     {"kind": "notes", "notes": ["ACE caption: " + got["caption"]] + (["Instruments: " + ", ".join(got["instruments"])] if got["instruments"] else [])
+                      + (["Sections: " + "; ".join(notes)] if notes else [])}]
+            return self.post(pid, "ghost", f"Here's what I hear in {info['name']}: {said or 'see below'}. I've put it into the brief: the style, "
+                                           "the instruments, a caption in ACE Music's own words (the style panel's description field) and a note "
+                                           "for each section of the lyrics. All of it is editable. ACE Music still makes the music; this "
+                                           "only sets the words it reads.",
+                             [act("Make 3 takes", "make:first", n=3), act("Also use it as the sound reference", "upload:use", upload=uid, how="reference"),
+                              act("Make a cover of it", "upload:use", upload=uid, how="cover")],
+                             cards, mood="excited")
         if how in ("reference", "continue"):
             audioin = getattr(self, "audioin", None)
             if info["kind"] == "midi" or audioin is None:

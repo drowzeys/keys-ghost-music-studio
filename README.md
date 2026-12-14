@@ -32,6 +32,11 @@ an edited score, a new ending), go back to any earlier take, compare two takes A
 - **Real audio into ACE Music**: a recording can be **continued** (it is read into ACE Music's own tokens and latent
   with HoppouAI's community tokenizer and encoder, then ACE's retake carries on from its end; the join can be audible) or
   be a **sound reference** (its loudest 40 s go into the Reference slot of Flash's prompt; a hint).
+- **The Ghost listens**: "Describe it" on an uploaded recording runs a music captioner (ACE-Step Captioner) that
+  describes it; the brain turns that into the brief: style fields, instruments, a caption in ACE Music's words (the style
+  panel's description) and a note per lyric section, all editable, and it works beside the sound reference. Same seed,
+  four instrumental uploads: ACE's plans named the upload's genre 0/4 times with only its tempo and key, 4/4 with the
+  listening brief (instruments 12 % -> 83 %; with the sound reference too, 92 %). ACE Music still makes all the music.
 - **Editing and finishing**: a waveform with a point and a region (redo from the point, save the region as video or MP3),
   EBU R128 loudness, finishing presets (streaming -14 LUFS, loud -9, warm, bright), compare up to four takes with keys
   1–4, name a song by its hook, notes as MIDI.
@@ -47,6 +52,7 @@ an edited score, a new ending), go back to any earlier take, compare two takes A
 | Cover art | Ming-Image-0.2-Design (`workers/ming_worker.py`, `.venv-ming`) | `GMS_MING_MODEL`; a batch pauses ACE Music |
 | Live / jams | Magenta RealTime 2 through JAX (`workers/mrt_live.py`, `.venv-mrt`) | `GMS_MRT_HOME`; ~20 GB with a fixed JAX pool, one at a time |
 | Music videos | MiniMax H3 via the Imagination Studio's queue | the Studio decides memory and cooling |
+| Listening | ACE-Step Captioner (`workers/listen_worker.py`, `.venv-listen`: a 3 MB overlay on ACE's own venv) | `GMS_LISTEN_MODELS`; ~17 GB on the GPU for ~10 s a song, one at a time, cached per file |
 | The app | FastAPI + one page (`static/`) | `serve.sh start`; one process on all addresses (`gms/run.py`) |
 
 ## Start / stop

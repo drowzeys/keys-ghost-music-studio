@@ -39,6 +39,7 @@ from . import catalog, credits
 from .ace import Ace, AceError
 from .agent import Agent
 from .brain import Brain
+from .listen import Listener
 from .audioin import AudioIn
 from . import mastering
 from .covers import ASPECTS, Covers, Images, embed
@@ -77,6 +78,8 @@ def build() -> FastAPI:
     images = Images(studio, covers)
     audioin = AudioIn(studio, covers)
     agent.audioin = audioin
+    listener = Listener(studio, brain if brain.mode != "off" else None, covers)
+    agent.listener = listener
     mv = MusicVideos(studio, brain if brain.mode != "off" else None)
     app.state.studio, app.state.agent, app.state.brain, app.state.voice = studio, agent, brain, voice
 
@@ -152,7 +155,7 @@ def build() -> FastAPI:
             info = {"readiness": "down", "error": str(error)}
         return {"ace": {k: info.get(k) for k in ("readiness", "busy", "lm_backend", "audio_backend", "flash_precision", "queued",
                                                   "running", "error")},
-                "brain": await brain.state(), "voice": await voice.state(), "covers": covers.available(), "jam": jams.available(), "music_video": mv.state, "audio_in": audioin.available()}
+                "brain": await brain.state(), "voice": await voice.state(), "covers": covers.available(), "jam": jams.available(), "music_video": mv.state, "audio_in": audioin.available(), "listen": listener.available()}
 
     @app.get("/api/catalog")
     def get_catalog():
@@ -239,7 +242,7 @@ def build() -> FastAPI:
     @app.post("/api/projects/{pid}/brief")
     async def brief(pid: str, request: Request):
         body = await body_of(request)
-        allowed = {k: body[k] for k in ("style", "instruments", "lyrics", "instrumental", "free", "structure", "title", "abc",
+        allowed = {k: body[k] for k in ("style", "instruments", "lyrics", "instrumental", "free", "structure", "title", "abc", "seed",
                                         "reference_tokens", "reference_name")
                    if k in body}
         try:
@@ -773,14 +776,16 @@ def upload_line(info: dict) -> str:
     return (f"I've got {info['name']}{src}: {', '.join(bits)} (estimates). I can make a cover of it (SheetSage2 writes down its "
             "melody and chords, ACE Music plays them in your style), continue it (a community encoder reads it into ACE Music's "
             "own tokens and sound, then ACE carries on from its end), use it as a sound reference for new takes, or just match "
-            "its tempo, key and length.")
+            "its tempo, key and length. Or I can listen to it first and describe it: its style, instruments and sections go "
+            "into the brief, ready to edit.")
 
 
 def upload_actions(info: dict) -> list[dict]:
     from .agent import act
     if info["kind"] == "midi":
         return [act("Use it as the melody", "upload:use", upload=info["id"], how="score")]
-    return [act("Make a cover of it", "upload:use", upload=info["id"], how="cover"),
+    return [act("Describe it (the Ghost listens)", "upload:use", upload=info["id"], how="listen"),
+            act("Make a cover of it", "upload:use", upload=info["id"], how="cover"),
             act("Continue it (+1 min)", "upload:use", upload=info["id"], how="continue"),
             act("Use as sound reference", "upload:use", upload=info["id"], how="reference"),
             act("Match its tempo, key and length", "upload:use", upload=info["id"], how="values")]

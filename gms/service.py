@@ -75,8 +75,11 @@ def song_request(spec: dict) -> dict:
     if not caption:
         caption = "An original song."
     lyrics = "" if spec.get("instrumental") else (spec.get("lyrics") or "")
+    tags_only = (spec.get("lyrics") or "").strip()
+    if spec.get("instrumental") and tags_only and all(re.fullmatch(r"\[[^\]]+\]", ln.strip()) for ln in tags_only.splitlines() if ln.strip()):
+        lyrics = tags_only  # an instrumental with a heard (or written) structure: section tags and their notes, no lines
     note = instrument_note(spec.get("instruments"))
-    if spec.get("instrumental") and note:  # tags with no lines: an instrumental with a structure and an arrangement
+    if spec.get("instrumental") and note and not lyrics:  # tags with no lines: an instrumental with a structure and an arrangement
         parts = catalog.STRUCTURES.get(spec.get("structure") or "") or ["Intro", "Theme A", "Theme B", "Bridge", "Theme A", "Outro"]
         lyrics = "\n\n".join(f"[{p} - {note}]" for p in parts)
     room = 4000 - len(caption)
@@ -240,7 +243,7 @@ class Studio:
         at = at or tree.ghost
         if tree.get(at)["parent"] and tree.get(at)["status"] != "done":
             raise TreeError("that take is not finished yet; its next round comes once it is")
-        base_seed = random.randint(1, 900_000)
+        base_seed = int(tree.data["brief"].get("seed") or 0) or random.randint(1, 900_000)  # a fixed seed: same-seed comparisons
         plans = []
         for i, d in enumerate(directions):
             spec = self.direction_spec(tree, at, d, base_seed + 101 * i)

@@ -69,6 +69,13 @@ Ghost proposing, the person picking, roads not taken kept and dimmed, any node w
 
 ## Real audio into ACE Music (sound reference, continuing a recording)
 
+- **ACE-Step Captioner** by **ACE Studio** (the `ACE-Music` organisation on Hugging Face), MIT, a fine-tune of
+  **Qwen2.5-Omni-7B** (Qwen team, Apache 2.0): the listening model. `workers/listen_worker.py` runs it to describe an
+  uploaded recording; `gms/listen.py` has the Studio's brain turn that into the brief (style, instruments, ACE caption,
+  section notes). It only writes words; ACE Music still makes all the music.
+- Evaluated for the listening model and not used in the app: **MOSS-Music-8B-Instruct** by **OpenMOSS** (Apache 2.0)
+  and **Music Flamingo** by **NVIDIA** (NVIDIA licence, non-commercial). Music Flamingo also served as the independent
+  listener that judged the with/without takes in `tests/listen/judge.py` (tests only). Measurements: `tests/listen/`.
 - **ACE Music v1 Flash Audio Tokenizer** and **ACE Music v1 Flash Latent Encoder** by **HoppouAI**: community Model
   Derivatives of ACE Music v1 Flash under the ACE Music v1 Flash Community License, shared for research, learning and
   personal projects (not commercial), not affiliated with ACE Music. `workers/ace_audio.py` imports their own code

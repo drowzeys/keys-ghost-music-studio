@@ -197,3 +197,22 @@ def test_continuation_inject_writes_a_consistent_checkpoint(tmp_path, monkeypatc
         assert meta["committed"] == 102 * 1920 and c["latent"].shape == (102, 128)
         assert meta["state"]["ids"][:3] == [1000, 1001, 1002] and "lm_complete" not in meta["state"]
     assert (v / "audio.f32").stat().st_size == 102 * 1920 * 8
+
+
+def test_listening_brief_helpers():
+    """Heard sections annotate bare lyric tags (written notes stay), become a tag-only structure for an instrumental,
+    and an instrumental sends that structure to ACE instead of the default one."""
+    from gms.listen import annotate_lyrics, skeleton
+    secs = [{"name": "Intro", "note": "solo nylon guitar"}, {"name": "Verse 1", "note": "flute melody, light shaker"},
+            {"name": "Chorus", "note": "full band"}]
+    lyr = "[Verse 1]\nline one\n[Chorus - my own note]\nla la\n[Verse 2]\nline two\n[Chorus]\nla la"
+    got = annotate_lyrics(lyr, secs).splitlines()
+    assert got[0] == "[Verse 1 - flute melody, light shaker]" and got[2] == "[Chorus - my own note]"
+    assert got[4] == "[Verse 2 - flute melody, light shaker]" and got[6] == "[Chorus - full band]"
+    sk = skeleton(secs)
+    assert sk.splitlines()[0] == "[Intro - solo nylon guitar]" and "line" not in sk
+    req = song_request({"style": {"genre": "bossa nova"}, "instrumental": True, "lyrics": sk,
+                        "instruments": {"picked": ["flute"]}, "free": "Breezy bossa nova."})
+    assert req["lyrics"] == sk and "Breezy bossa nova." in req["caption"]
+    req2 = song_request({"style": {"genre": "rock"}, "instrumental": True, "lyrics": "[Verse]\nwords here", "instruments": {"picked": ["drums"]}})
+    assert "words here" not in req2["lyrics"]

@@ -35,6 +35,11 @@ CREDITS = [
     {"name": "MiniMax-H3-NVFP4", "by": "NVIDIA (ModelOpt quantization of MiniMax H3)", "url": "https://huggingface.co/nvidia/MiniMax-H3-NVFP4",
      "what": "downloaded for the music videos; not used yet (it targets TensorRT-LLM on B300/GB300)",
      "licence": "NVIDIA Open Model Agreement, plus the MiniMax H3 Community License"},
+    {"name": "ACE-Step Captioner", "by": "ACE Studio (ACE-Music)", "url": "https://huggingface.co/ACE-Music/acestep-captioner",
+     "what": "the listening model: it hears an uploaded recording and describes it (genre, mood, instruments, vocals, sections); "
+             "the Studio's brain turns that into the brief ACE Music reads. Picked over MOSS-Music-8B and Music Flamingo by "
+             "measurements on original test music (tests/listen)",
+     "licence": "MIT (a fine-tune of Qwen2.5-Omni-7B by the Qwen team, Apache 2.0)"},
     {"name": "ACE Music v1 Flash Audio Tokenizer and Latent Encoder", "by": "HoppouAI",
      "url": "https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-Latent-Encoder",
      "what": "real audio into ACE Music's own music tokens (a sound reference in the Reference slot) and latent (continuing "
